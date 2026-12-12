@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="graceHalo" cx="50%" cy="42%" r="52%">
+      <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.95"/>
+      <stop offset="60%" stop-color="#3b82f6" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="120" cy="106" r="102" fill="url(#graceHalo)"/>
+  <circle cx="120" cy="88" r="54" stroke="#fde047" stroke-width="4" opacity="0.9"/>
+  <!-- Cassock -->
+  <path d="M64 206 C68 145, 90 128, 120 128 C150 128, 172 145, 176 206 Z" fill="#1e293b" stroke="#0f172a" stroke-width="3"/>
+  <!-- Clerical White Collar -->
+  <rect x="108" y="128" width="24" height="11" rx="3" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+  <!-- Golden Cross Necklace -->
+  <line x1="120" y1="139" x2="120" y2="182" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>
+  <line x1="106" y1="158" x2="134" y2="158" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>
+  <!-- Head -->
+  <circle cx="120" cy="90" r="37" fill="#fde68a" stroke="#1e293b" stroke-width="3"/>
+  <!-- Hair -->
+  <path d="M84 84 C84 54, 156 54, 156 84 C146 68, 94 68, 84 84 Z" fill="#94a3b8" stroke="#1e293b" stroke-width="2.5"/>
+  <!-- Kind Glasses & Eyes -->
+  <circle cx="106" cy="92" r="9" fill="rgba(255,255,255,0.4)" stroke="#334155" stroke-width="2.5"/>
+  <circle cx="134" cy="92" r="9" fill="rgba(255,255,255,0.4)" stroke="#334155" stroke-width="2.5"/>
+  <line x1="115" y1="92" x2="125" y2="92" stroke="#334155" stroke-width="2.5"/>
+  <circle cx="106" cy="92" r="3" fill="#0f172a"/>
+  <circle cx="134" cy="92" r="3" fill="#0f172a"/>
+  <!-- Smile -->
+  <path d="M109 109 Q120 117 131 109" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+  <!-- Candle in hand -->
+  <rect x="166" y="152" width="14" height="40" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+  <path d="M173 132 C166 142, 168 150, 173 150 C178 150, 180 142, 173 132 Z" fill="#f59e0b"/>
+  <circle cx="173" cy="142" r="14" fill="#fde047" opacity="0.35"/>
+</svg>

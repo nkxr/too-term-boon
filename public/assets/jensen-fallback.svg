@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="rtxGlow" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#bef264" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#76b900" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#14532d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#27272a"/>
+      <stop offset="50%" stop-color="#09090b"/>
+      <stop offset="100%" stop-color="#3f3f46"/>
+    </linearGradient>
+  </defs>
+  <circle cx="120" cy="112" r="104" fill="url(#rtxGlow)"/>
+  <circle cx="120" cy="108" r="84" stroke="#76b900" stroke-width="3.5" stroke-dasharray="14 6"/>
+  <!-- Iconic Black Leather Jacket -->
+  <path d="M56 212 C60 146, 86 128, 120 128 C154 128, 180 146, 184 212 Z" fill="url(#leather)" stroke="#76b900" stroke-width="3"/>
+  <!-- Jacket Lapels & Zippers -->
+  <path d="M96 130 L114 176 L120 134" fill="#3f3f46" stroke="#71717a" stroke-width="2"/>
+  <path d="M144 130 L126 176 L120 134" fill="#3f3f46" stroke="#71717a" stroke-width="2"/>
+  <line x1="120" y1="150" x2="120" y2="210" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="4 3"/>
+  <rect x="78" y="166" width="24" height="5" rx="2" fill="#a1a1aa"/>
+  <!-- RTX Badge -->
+  <rect x="132" y="162" width="34" height="16" rx="4" fill="#76b900"/>
+  <text x="149" y="174" text-anchor="middle" fill="#052e16" font-family="Arial, sans-serif" font-weight="900" font-size="10">RTX</text>
+  <!-- Head -->
+  <circle cx="120" cy="90" r="37" fill="#fed7aa" stroke="#18181b" stroke-width="3"/>
+  <!-- Silver-Grey Swept Hair -->
+  <path d="M82 86 C80 48, 158 46, 158 86 C148 64, 95 64, 82 86 Z" fill="#d4d4d8" stroke="#3f3f46" stroke-width="2.5"/>
+  <!-- Iconic Rimless/Dark Glasses with RTX Green reflection -->
+  <rect x="92" y="82" width="23" height="14" rx="4" fill="#052e16" stroke="#76b900" stroke-width="2.5"/>
+  <rect x="125" y="82" width="23" height="14" rx="4" fill="#052e16" stroke="#76b900" stroke-width="2.5"/>
+  <line x1="115" y1="88" x2="125" y2="88" stroke="#76b900" stroke-width="2.5"/>
+  <line x1="96" y1="86" x2="108" y2="92" stroke="#bef264" stroke-width="2"/>
+  <line x1="129" y1="86" x2="141" y2="92" stroke="#bef264" stroke-width="2"/>
+  <!-- Confident Keynote Smile -->
+  <path d="M108 109 Q120 118 133 108" stroke="#18181b" stroke-width="3" stroke-linecap="round"/>
+</svg>

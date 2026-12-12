@@ -3,6 +3,11 @@
   "name": "ตู้เติมบุญ AI (TermBoon Faith Gate)",
   "version": "0.1.0",
   "description": "เติมบุญง่ายๆ ได้ทุกโมเดล — ระบบสะสมแต้มบุญและอนิเมชันป่วนหน้าแชทสำหรับ ChatGPT, Gemini และ Claude",
+  "icons": {
+    "16": "assets/kiosk-icon-16.png",
+    "48": "assets/kiosk-icon-48.png",
+    "128": "assets/kiosk-icon-128.png"
+  },
   "permissions": [
     "storage",
     "sidePanel"
@@ -18,7 +23,12 @@
   },
   "action": {
     "default_title": "ตู้เติมบุญ AI",
-    "default_popup": "src/popup/popup.html"
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/kiosk-icon-16.png",
+      "48": "assets/kiosk-icon-48.png",
+      "128": "assets/kiosk-icon-128.png"
+    }
   },
   "options_ui": {
     "page": "src/options/options.html",
@@ -47,7 +57,8 @@
         "src/camera/camera.html",
         "src/setup/setup.html",
         "assets/*",
-        "mediapipe/*"
+        "mediapipe/*",
+        "mediapipe/wasm/*"
       ],
       "matches": [
         "https://chatgpt.com/*",

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120" fill="none">
+  <!-- Left & Right Angel Wings -->
+  <path d="M44 56 C14 34, 6 58, 28 70 C12 74, 18 90, 46 76 Z" fill="#f8fafc" stroke="#93c5fd" stroke-width="3"/>
+  <path d="M96 56 C126 34, 134 58, 112 70 C128 74, 122 90, 94 76 Z" fill="#f8fafc" stroke="#93c5fd" stroke-width="3"/>
+  <!-- Golden Bell -->
+  <circle cx="70" cy="26" r="8" stroke="#f59e0b" stroke-width="4" fill="#fde047"/>
+  <path d="M46 86 C46 50, 52 34, 70 34 C88 34, 94 50, 94 86 L102 94 L38 94 Z" fill="#fbbf24" stroke="#b45309" stroke-width="3.5"/>
+  <circle cx="70" cy="97" r="8" fill="#d97706" stroke="#78350f" stroke-width="2.5"/>
+</svg>

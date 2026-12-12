@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prepare:mediapipe": "node scripts/prepare-mediapipe.mjs",
+    "prebuild": "node scripts/prepare-mediapipe.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
