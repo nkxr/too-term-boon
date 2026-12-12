@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "ตู้เติมบุญ AI (TermBoon Faith Gate)",
+  "version": "0.1.0",
+  "description": "เติมบุญง่ายๆ ได้ทุกโมเดล — ระบบสะสมแต้มบุญและอนิเมชันป่วนหน้าแชทสำหรับ ChatGPT, Gemini และ Claude",
+  "permissions": [
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*",
+    "https://claude.ai/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "ตู้เติมบุญ AI",
+    "default_popup": "src/popup/popup.html"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "side_panel": {
+    "default_path": "src/camera/camera.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": ["src/content/main.tsx"],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/camera/camera.html",
+        "src/setup/setup.html",
+        "assets/*",
+        "mediapipe/*"
+      ],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*"
+      ]
+    }
+  ]
+}
