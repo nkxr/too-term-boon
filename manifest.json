@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "ตู้เติมบุญ AI (TermBoon Faith Gate)",
-  "version": "0.1.0",
-  "description": "เติมบุญง่ายๆ ได้ทุกโมเดล — ระบบสะสมแต้มบุญและอนิเมชันป่วนหน้าแชทสำหรับ ChatGPT, Gemini และ Claude",
+  "name": "ตู้เติมบุญ AI",
+  "short_name": "ตู้เติมบุญ",
+  "version": "0.2.0",
+  "description": "เปลี่ยนการคุยกับ ChatGPT, Gemini และ Claude ให้ต้องเติมบุญก่อนใช้ ตู้บุญ ตัวละคร และด่านป่วนจอแบบขำๆ",
   "icons": {
     "16": "assets/kiosk-icon-16.png",
+    "32": "assets/kiosk-icon-32.png",
     "48": "assets/kiosk-icon-48.png",
     "128": "assets/kiosk-icon-128.png"
   },
@@ -26,8 +28,18 @@
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "assets/kiosk-icon-16.png",
+      "32": "assets/kiosk-icon-32.png",
       "48": "assets/kiosk-icon-48.png",
       "128": "assets/kiosk-icon-128.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+K",
+        "mac": "Alt+Shift+K"
+      },
+      "description": "เปิดหน้าต่างควบคุมตู้เติมบุญ"
     }
   },
   "options_ui": {
@@ -44,7 +56,9 @@
         "https://gemini.google.com/*",
         "https://claude.ai/*"
       ],
-      "js": ["src/content/main.tsx"],
+      "js": [
+        "src/content/main.tsx"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -58,6 +72,7 @@
         "src/setup/setup.html",
         "assets/*",
         "mediapipe/*",
+        "fonts/*",
         "mediapipe/wasm/*"
       ],
       "matches": [

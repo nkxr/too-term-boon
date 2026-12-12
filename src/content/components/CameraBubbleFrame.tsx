@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { SECT_META } from '../../shared/defaults';
+import { Icon } from '../../shared/icons';
+import { patchUi } from '../../shared/storage';
 import { FaithState, SettingsConfig } from '../../shared/types';
 
 interface Props {
@@ -7,61 +7,36 @@ interface Props {
   settings: SettingsConfig;
 }
 
+/** กระจกกล้องวงกลม ขึ้นเฉพาะตอนตั้งค่าโหมดกล้องไว้และยังไม่ได้ซ่อน */
 export function CameraBubbleFrame({ state, settings }: Props) {
-  const [collapsed, setCollapsed] = useState(false);
+  const hw = settings.hardware;
+  if (!hw.setupCompleted || !hw.enableCamera || hw.useSidePanelForCamera) return null;
+  if (!settings.ui.showCamera) return null;
 
-  if (!settings.hardware.enableCamera && !settings.hardware.enableMic) {
-    return null;
-  }
-  if (settings.hardware.useSidePanelForCamera) {
-    return null;
-  }
-
-  const meta = state.sect ? SECT_META[state.sect] : null;
   const cameraUrl = `${chrome.runtime.getURL('src/camera/camera.html')}?mode=bubble`;
-
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        class="tb-cam-collapsed-pill"
-        onClick={() => setCollapsed(false)}
-        title="เปิดกระจกส่องศรัทธา (กล้องพนมมือ / สแกนน้ำแดง / ไมค์สวดมนต์)"
-      >
-        📷 เปิดกระจกศรัทธา
-      </button>
-    );
-  }
+  const sectClass = state.sect ? `tb-sect-${state.sect}` : '';
 
   return (
-    <div
-      class={`tb-cam-bubble-wrap ${state.isPrayingNow ? 'praying' : ''}`}
-      style={{ '--sect-accent': meta?.accentColor || '#f59e0b' } as Record<string, string>}
-    >
-      <div class="tb-cam-controls">
+    <div class={`tb-cam ${sectClass} ${state.isPrayingNow ? 'is-praying' : ''}`}>
+      <iframe src={cameraUrl} allow="camera; microphone" class="tb-cam-iframe" title="กระจกกล้อง ตู้เติมบุญ AI" />
+      <div class="tb-cam-tools">
         <button
           type="button"
-          class="tb-cam-mini-btn"
-          title="เปิดในแถบด้านข้าง Chrome Side Panel"
+          class="tb-cam-tool"
+          title="ย้ายไปเปิดในแถบด้านข้าง"
           onClick={() => chrome.runtime.sendMessage({ type: 'TERMBOON_OPEN_SIDE_PANEL' })}
         >
-          ◫
+          <Icon name="panel" size={13} />
         </button>
         <button
           type="button"
-          class="tb-cam-mini-btn"
-          title="ย่อกระจกกล้อง"
-          onClick={() => setCollapsed(true)}
+          class="tb-cam-tool"
+          title="ซ่อนกระจกกล้อง"
+          onClick={() => patchUi({ showCamera: false })}
         >
-          —
+          <Icon name="close" size={13} />
         </button>
       </div>
-      <iframe
-        src={cameraUrl}
-        allow="camera; microphone"
-        class="tb-cam-iframe"
-        title="กระจกส่องศรัทธา ตู้เติมบุญ AI"
-      />
     </div>
   );
 }

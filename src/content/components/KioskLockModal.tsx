@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SECT_META } from '../../shared/defaults';
 import { getCharacterFallbackUrl, pickRandomCharacterUrl } from '../../shared/assetUrl';
+import { Icon, IconName, KNOCK_ICON, SECT_ICON } from '../../shared/icons';
 import {
   playDivineSuccess,
   playKioskCoin,
@@ -22,330 +23,347 @@ type RitualTab = 'knock' | 'mantra' | 'chant';
 export function KioskLockModal({ state, settings, isHardLocked, onClose }: Props) {
   const sect: SectType = state.sect || 'buddhism';
   const meta = SECT_META[sect];
+  const eco = settings.economy;
+  const sound = settings.hardware.soundEnabled;
   const displayFaith = Math.max(0, Math.ceil(state.faith));
 
   const [tab, setTab] = useState<RitualTab>('knock');
   const [knockPopId, setKnockPopId] = useState(0);
   const [mantraIndex, setMantraIndex] = useState(0);
   const [typedMantra, setTypedMantra] = useState('');
-  const [mantraMsg, setMantraMsg] = useState('');
+  const [toast, setToast] = useState('');
   const [holdingPray, setHoldingPray] = useState(false);
   const [chantStep, setChantStep] = useState(0);
-  const [chantBeatProgress, setChantBeatProgress] = useState(0);
-  const [kioskAvatarUrl, setKioskAvatarUrl] = useState(() =>
-    pickRandomCharacterUrl(sect, settings)
-  );
+  const [chantBeat, setChantBeat] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState(() => pickRandomCharacterUrl(sect, settings));
   const holdRef = useRef<number | null>(null);
+  const toastTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    setKioskAvatarUrl((prev) => pickRandomCharacterUrl(sect, settings, prev));
+    setAvatarUrl((prev) => pickRandomCharacterUrl(sect, settings, prev));
   }, [sect]);
 
   const mantras = useMemo(() => {
     const list = settings.mantras[sect];
     return list && list.length > 0 ? list : ['นะโม โค้ดไม่พัง สาธุ'];
   }, [sect, settings.mantras]);
-
   const targetMantra = mantras[mantraIndex % mantras.length];
 
   const chants = useMemo(() => {
     const list = settings.karaokeChants[sect];
-    return list && list.length > 0 ? list : ['สาธุ สาธุ สาธุ!'];
+    return list && list.length > 0 ? list : ['สาธุ สาธุ สาธุ'];
   }, [sect, settings.karaokeChants]);
 
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(''), 2600);
+  };
+
   const doKnock = () => {
-    playSectKnock(sect, settings.hardware.soundEnabled);
+    playSectKnock(sect, sound);
     setKnockPopId((n) => {
       const next = n + 1;
       if (sect === 'agi_cult' && next % 3 === 0) {
-        setKioskAvatarUrl((prev) => pickRandomCharacterUrl('agi_cult', settings, prev));
+        setAvatarUrl((prev) => pickRandomCharacterUrl('agi_cult', settings, prev));
       }
       return next;
     });
-    adjustFaith(settings.economy.knockReward);
+    adjustFaith(eco.knockReward);
   };
 
-  // รองรับกด Spacebar รัวเพื่อเคาะเติมบุญในแท็บเคาะ
+  // Spacebar = เคาะ, ปุ่ม 1 2 3 = สลับเมนู (เหมือนกดปุ่มบนตู้จริง)
   useEffect(() => {
-    if (tab !== 'knock') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat) {
+      const path = e.composedPath();
+      const typing = path.some((n) => n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement);
+      if (typing) return;
+      if (e.code === 'Space' && tab === 'knock') {
         e.preventDefault();
         e.stopPropagation();
-        doKnock();
+        if (!e.repeat) doKnock();
+        return;
+      }
+      const map: Record<string, RitualTab> = { Digit1: 'knock', Digit2: 'mantra', Digit3: 'chant' };
+      if (map[e.code]) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTab(map[e.code]);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [tab, sect, settings.economy.knockReward, settings.hardware.soundEnabled]);
+  }, [tab, sect, eco.knockReward, sound]);
 
-  // ปุ่มพนมมือค้างแบบไร้กล้อง
+  // พนมมือค้างแบบไม่ใช้กล้อง
   useEffect(() => {
-    if (!holdingPray) {
-      if (holdRef.current) {
-        window.clearInterval(holdRef.current);
-        holdRef.current = null;
-      }
-      return;
-    }
-    const perTick = settings.economy.cameraPrayPerSecond / 4;
+    if (!holdingPray) return;
+    const perTick = eco.cameraPrayPerSecond / 4;
     holdRef.current = window.setInterval(() => {
-      adjustFaith(perTick, {
-        lastPrayHeartbeat: Date.now(),
-        isPrayingNow: true
-      });
+      adjustFaith(perTick, { lastPrayHeartbeat: Date.now(), isPrayingNow: true });
     }, 250);
-
     return () => {
-      if (holdRef.current) {
-        window.clearInterval(holdRef.current);
-        holdRef.current = null;
-      }
+      if (holdRef.current) window.clearInterval(holdRef.current);
+      holdRef.current = null;
       patchState({ isPrayingNow: false });
     };
-  }, [holdingPray, settings.economy.cameraPrayPerSecond]);
+  }, [holdingPray, eco.cameraPrayPerSecond]);
 
   const handleMantraInput = async (val: string) => {
     setTypedMantra(val);
     if (val.trim() === targetMantra.trim()) {
-      playDivineSuccess(settings.hardware.soundEnabled);
-      await adjustFaith(settings.economy.mantraTypingReward);
+      playDivineSuccess(sound);
+      await adjustFaith(eco.mantraTypingReward);
       setTypedMantra('');
       setMantraIndex((i) => i + 1);
-      setMantraMsg(`✨ สาธุ! รับทันที +${settings.economy.mantraTypingReward} ${meta.unit}!`);
-      window.setTimeout(() => setMantraMsg(''), 2500);
+      showToast(`สาธุ รับ +${eco.mantraTypingReward} ${meta.unit}`);
     }
   };
 
-  // กับดักห้ามก๊อปวาง Ctrl+V! ก๊อปวางปุ๊บโดนฟ้าผ่า + เสกของเด้งหนีเมาส์ทันที!
+  // กับดัก: ก๊อปวางบทสวด = ฟ้าผ่า ต้องไล่คลิกไถ่บาป
   const handleMantraPaste = async (e: ClipboardEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setTypedMantra('');
-    playSinPunishmentSound(sect, settings.hardware.soundEnabled);
-    const count = settings.economy.sinClickTargetCount;
+    playSinPunishmentSound(sect, sound);
+    const count = eco.sinClickTargetCount;
     await patchState({
       sinRemaining: count,
       sinTotal: count,
       sinTriggerId: Date.now(),
-      lastSinWordFound: 'แอบกด Ctrl+V ก๊อปวางบทสวด!',
+      lastSinWordFound: 'ก๊อปวางบทสวด',
       kioskLocked: false
     });
-    await triggerBanner(
-      'บังอาจใช้ Ctrl+V ก๊อปวางบทสวดรึ! ศรัทธามักง่ายต้องโดนฟ้าผ่าไถ่บาปเดี๋ยวนี้!',
-      'onSin',
-      sect
-    );
+    await triggerBanner('บังอาจใช้ Ctrl+V ก๊อปวางบทสวดรึ! ศรัทธามักง่ายต้องโดนฟ้าผ่า ไปไถ่บาปเดี๋ยวนี้', 'onSin', sect);
     onClose();
   };
 
-  const handleTapChantRhythm = async () => {
-    playSectKnock(sect, settings.hardware.soundEnabled);
-    const nextBeat = chantBeatProgress + 1;
+  const handleTapChant = async () => {
+    playSectKnock(sect, sound);
+    const nextBeat = chantBeat + 1;
     if (nextBeat < 3) {
-      setChantBeatProgress(nextBeat);
+      setChantBeat(nextBeat);
       return;
     }
-    setChantBeatProgress(0);
+    setChantBeat(0);
     if (chantStep + 1 < chants.length) {
       setChantStep(chantStep + 1);
     } else {
-      // ครบทุกวรรค!
-      playDivineSuccess(settings.hardware.soundEnabled);
-      await adjustFaith(settings.economy.micChantReward);
+      playDivineSuccess(sound);
+      await adjustFaith(eco.micChantReward);
       setChantStep(0);
-      setMantraMsg(`🎶 สวดครบทุกวรรค! รับโบนัสใหญ่ +${settings.economy.micChantReward} ${meta.unit}!`);
-      window.setTimeout(() => setMantraMsg(''), 2800);
+      showToast(`สวดครบทุกวรรค รับ +${eco.micChantReward} ${meta.unit}`);
     }
   };
 
   const handleUnlockAndClose = async () => {
     if (displayFaith <= 0) return;
-    playKioskCoin(settings.hardware.soundEnabled);
+    playKioskCoin(sound);
     await patchState({ kioskLocked: false });
     onClose();
   };
 
+  const menu: { id: RitualTab; key: string; icon: IconName; title: string; reward: string }[] = [
+    { id: 'knock', key: '1', icon: 'mallet', title: 'เคาะ', reward: `+${eco.knockReward} ต่อครั้ง` },
+    {
+      id: 'mantra',
+      key: '2',
+      icon: 'keyboard',
+      title: 'พิมพ์บทสวด',
+      reward: `+${eco.mantraTypingReward} ต่อบท`
+    },
+    { id: 'chant', key: '3', icon: 'pray', title: 'พนมมือ / สวด', reward: `+${eco.micChantReward} ต่อบท` }
+  ];
+
+  const isEmpty = displayFaith <= 0;
+
   return (
-    <div
-      class="tb-backdrop"
-      onKeyDown={(e) => e.stopPropagation()}
-      onKeyUp={(e) => e.stopPropagation()}
-    >
-      <div
-        class="tb-modal tb-kiosk-cabinet"
-        style={{ '--sect-accent': meta.accentColor } as Record<string, string>}
-      >
-        {/* Top Kiosk Header Banner */}
-        <div class="tb-kiosk-banner">
-          <div class="tb-kiosk-brand">
-            <span class="tb-kiosk-logo">🏧 ตู้เติมบุญ AI</span>
-            <span class="tb-kiosk-slogan">เติมง่าย ได้ทุกโมเดล • ค่าธรรมเนียม 0 บาท</span>
+    <div class="tb-backdrop" onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()}>
+      <div class={`tb-cabinet tb-sect-${sect}`} role="dialog" aria-label="ตู้เติมบุญ">
+        <div class="tb-casing tb-cabinet-head">
+          <div class="tb-brand">
+            <span class="tb-brand-mark">
+              <Icon name="kiosk" size={17} />
+            </span>
+            <div>
+              <div>ตู้เติมบุญ AI</div>
+              <div class="tb-brand-sub">เติมได้ทุกโมเดล ค่าธรรมเนียม 0 บาท</div>
+            </div>
           </div>
-          {!isHardLocked && displayFaith > 0 && (
-            <button type="button" class="tb-close-x" onClick={handleUnlockAndClose}>
-              ✕
+          {!isHardLocked && !isEmpty && (
+            <button
+              type="button"
+              class="tb-btn tb-btn--sm tb-btn--icon"
+              title="ปิดตู้"
+              onClick={handleUnlockAndClose}
+            >
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>
 
-        {/* Status Screen */}
-        <div class="tb-kiosk-screen">
-          <img
-            src={kioskAvatarUrl}
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
-            }}
-            alt={meta.characterName}
-            class="tb-kiosk-char"
-          />
-          <div class="tb-kiosk-screen-info">
-            <div class="tb-kiosk-temple">
-              {meta.emoji} {meta.templeName}
+        <div class="tb-cabinet-body">
+          <div class="tb-kiosk-screenrow">
+            <div class="tb-kiosk-window">
+              <img
+                src={avatarUrl}
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
+                }}
+                alt={meta.characterName}
+              />
             </div>
-            <div class="tb-kiosk-balance">
-              ยอดคงเหลือ: <strong>{displayFaith}</strong> {meta.unit}
+            <div class="tb-lcd tb-kiosk-lcd">
+              <div class="tb-kiosk-lcd-top">
+                <span>
+                  <Icon name={SECT_ICON[sect]} size={13} /> {meta.templeName}
+                </span>
+                <span>ยอดคงเหลือ</span>
+              </div>
+              <div class="tb-kiosk-lcd-num">
+                <span class="tb-seg" data-ghost="8888">
+                  <span>{displayFaith > 9999 ? '9999' : displayFaith}</span>
+                </span>
+                <span class="tb-kiosk-lcd-unit">{meta.unit}</span>
+              </div>
+              <div class={`tb-kiosk-lcd-msg ${isEmpty ? 'is-blink' : ''}`}>
+                {isEmpty
+                  ? `${meta.unit}หมด ช่องแชทถูกล็อก ทำพิธีด้านล่างเพื่อเติม`
+                  : 'มียอดพร้อมใช้ เติมตุนต่อ หรือกลับไปแชทได้เลย'}
+              </div>
             </div>
-            <div class="tb-kiosk-alert">
-              {displayFaith <= 0
-                ? `⛔ ${meta.unit}หมดเกลี้ยง! กรุณาทำพิธีเติม${meta.unit}ด้านล่างเพื่อปลดล็อกช่องแชท`
-                : `✅ มี${meta.unit}พร้อมใช้งานแล้ว เติมตุนเพิ่มหรือกดกลับไปแชทต่อได้เลย`}
-            </div>
+          </div>
+
+          <div class="tb-kiosk-menu" role="tablist">
+            {menu.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === m.id}
+                class={`tb-kiosk-menubtn ${tab === m.id ? 'is-active' : ''}`}
+                onClick={() => setTab(m.id)}
+              >
+                <span class="tb-kiosk-menukey">{m.key}</span>
+                <Icon name={m.icon} size={18} />
+                <span class="tb-kiosk-menutext">
+                  <b>{m.title}</b>
+                  <small>{m.reward}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div class="tb-kiosk-stage">
+            {tab === 'knock' && (
+              <div class="tb-ritual tb-ritual--knock">
+                <button type="button" class="tb-knock-pad" onClick={doKnock}>
+                  <Icon name={KNOCK_ICON[sect]} size={40} stroke={1.8} />
+                  <span class="tb-knock-title">{meta.knockLabel}</span>
+                  <span class="tb-knock-sub">
+                    +{eco.knockReward} {meta.unit} ต่อครั้ง
+                  </span>
+                  {knockPopId > 0 && (
+                    <span key={knockPopId} class="tb-knock-pop">
+                      +{eco.knockReward}
+                    </span>
+                  )}
+                </button>
+                <div class="tb-hint">
+                  {meta.knockSubLabel} <span class="tb-kbd">Space</span>
+                </div>
+              </div>
+            )}
+
+            {tab === 'mantra' && (
+              <div class="tb-ritual tb-ritual--mantra">
+                <div class="tb-label">พิมพ์ให้ตรงทุกตัวอักษร ห้ามก๊อปวาง</div>
+                <div class="tb-mantra-target" onCopy={(e) => e.preventDefault()}>
+                  {targetMantra.split('').map((ch, idx) => {
+                    let cls = 'is-pending';
+                    if (idx < typedMantra.length) cls = typedMantra[idx] === ch ? 'is-ok' : 'is-err';
+                    return (
+                      <span key={idx} class={cls}>
+                        {ch}
+                      </span>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  class="tb-field"
+                  value={typedMantra}
+                  placeholder="ตั้งจิตแล้วพิมพ์บทสวดตรงนี้"
+                  onInput={(e) => handleMantraInput((e.target as HTMLInputElement).value)}
+                  onPaste={handleMantraPaste}
+                  autoFocus
+                />
+                <div class="tb-hint">
+                  <Icon name="alert" size={14} /> แอบกด <span class="tb-kbd">Ctrl</span> +{' '}
+                  <span class="tb-kbd">V</span> โดนฟ้าผ่าทันที
+                </div>
+              </div>
+            )}
+
+            {tab === 'chant' && (
+              <div class="tb-ritual tb-ritual--chant">
+                <div class="tb-chant-card">
+                  <div class="tb-label">
+                    วรรคที่ {chantStep + 1} จาก {chants.length}
+                  </div>
+                  <div class="tb-chant-verse">{chants[chantStep]}</div>
+                  <div class="tb-chant-beats">
+                    {[0, 1, 2].map((b) => (
+                      <i key={b} class={chantBeat > b ? 'on' : ''} />
+                    ))}
+                  </div>
+                </div>
+                <div class="tb-chant-actions">
+                  <button type="button" class="tb-btn tb-btn--accent" onClick={handleTapChant}>
+                    <Icon name="mallet" size={17} />
+                    เคาะจังหวะสวด {chantBeat}/3
+                  </button>
+                  <button
+                    type="button"
+                    class={`tb-btn ${holdingPray ? 'tb-btn--gold is-down' : ''}`}
+                    onPointerDown={() => setHoldingPray(true)}
+                    onPointerUp={() => setHoldingPray(false)}
+                    onPointerLeave={() => setHoldingPray(false)}
+                    onPointerCancel={() => setHoldingPray(false)}
+                  >
+                    <Icon name="pray" size={17} />
+                    {holdingPray ? `รับพร +${eco.cameraPrayPerSecond}/วิ` : 'กดค้างเพื่อพนมมือ'}
+                  </button>
+                </div>
+                {settings.hardware.enableCamera && (
+                  <div class="tb-hint">
+                    <Icon name="camera" size={14} /> ถ้าเปิดกระจกกล้องอยู่ พนมมือจริง (+{eco.cameraPrayPerSecond}/วิ)
+                    หรือชูขวดน้ำแดงค้างไว้ (+{eco.redOfferingReward}) ได้เลย
+                  </div>
+                )}
+              </div>
+            )}
+
+            {toast && (
+              <div class="tb-toast" key={toast}>
+                <Icon name="check" size={16} /> {toast}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Ritual Mode Tabs */}
-        <div class="tb-kiosk-tabs">
+        <div class="tb-cabinet-foot">
+          <div class="tb-coinslot" aria-hidden="true" />
           <button
             type="button"
-            class={`tb-tab-btn ${tab === 'knock' ? 'active' : ''}`}
-            onClick={() => setTab('knock')}
-          >
-            🥁 เคาะเติมบุญ (+{settings.economy.knockReward})
-          </button>
-          <button
-            type="button"
-            class={`tb-tab-btn ${tab === 'mantra' ? 'active' : ''}`}
-            onClick={() => setTab('mantra')}
-          >
-            ⌨️ พิมพ์บทสวด (+{settings.economy.mantraTypingReward})
-          </button>
-          <button
-            type="button"
-            class={`tb-tab-btn ${tab === 'chant' ? 'active' : ''}`}
-            onClick={() => setTab('chant')}
-          >
-            🙏 พนมมือ / สวดจังหวะ (+{settings.economy.micChantReward})
-          </button>
-        </div>
-
-        {/* Ritual Body */}
-        <div class="tb-kiosk-body">
-          {tab === 'knock' && (
-            <div class="tb-ritual-knock">
-              <button type="button" class="tb-giant-knock-btn" onClick={doKnock}>
-                <span class="tb-knock-emoji">
-                  {sect === 'buddhism' ? '🐟' : sect === 'christianity' ? '🔔' : '🧥'}
-                </span>
-                <span class="tb-knock-title">{meta.knockLabel}</span>
-                <span class="tb-knock-reward">+{settings.economy.knockReward} {meta.unit} / ครั้ง</span>
-                {knockPopId > 0 && (
-                  <span key={knockPopId} class="tb-floating-plus">
-                    +{settings.economy.knockReward}!
-                  </span>
-                )}
-              </button>
-              <div class="tb-hint">{meta.knockSubLabel}</div>
-            </div>
-          )}
-
-          {tab === 'mantra' && (
-            <div class="tb-ritual-mantra">
-              <div class="tb-mantra-label">
-                พิมพ์บทสวดด้านล่างให้ตรงทุกตัวอักษร (⚠️ ห้ามกด Ctrl+V ก๊อปวางเด็ดขาด!):
-              </div>
-              <div class="tb-mantra-target" onCopy={(e) => e.preventDefault()}>
-                {targetMantra.split('').map((ch, idx) => {
-                  let cls = 'tb-char-pending';
-                  if (idx < typedMantra.length) {
-                    cls = typedMantra[idx] === ch ? 'tb-char-ok' : 'tb-char-err';
-                  }
-                  return (
-                    <span key={idx} class={cls}>
-                      {ch}
-                    </span>
-                  );
-                })}
-              </div>
-              <input
-                type="text"
-                class="tb-mantra-input"
-                value={typedMantra}
-                placeholder="ตั้งจิตอธิษฐานแล้วพิมพ์บทสวดที่นี่..."
-                onInput={(e) => handleMantraInput((e.target as HTMLInputElement).value)}
-                onPaste={handleMantraPaste}
-                autoFocus
-              />
-              <div class="tb-hint">
-                พิมพ์จบรับทันที +{settings.economy.mantraTypingReward} {meta.unit} • แอบก๊อปวาง = ฟ้าผ่าทันที!
-              </div>
-            </div>
-          )}
-
-          {tab === 'chant' && (
-            <div class="tb-ritual-chant">
-              <div class="tb-chant-verse-box">
-                <div class="tb-chant-step">
-                  บทสวดวรรคที่ {chantStep + 1} / {chants.length}
-                </div>
-                <div class="tb-chant-verse">“{chants[chantStep]}”</div>
-                <div class="tb-chant-dots">
-                  {[0, 1, 2].map((b) => (
-                    <span key={b} class={`tb-beat-dot ${chantBeatProgress > b ? 'lit' : ''}`} />
-                  ))}
-                </div>
-              </div>
-
-              <div class="tb-chant-btn-row">
-                <button
-                  type="button"
-                  class="tb-chant-tap-btn"
-                  onClick={handleTapChantRhythm}
-                >
-                  🎵 เคาะจังหวะสวด ({chantBeatProgress}/3) • จบบท +{settings.economy.micChantReward}
-                </button>
-
-                <button
-                  type="button"
-                  class={`tb-pray-hold-btn ${holdingPray ? 'holding' : ''}`}
-                  onPointerDown={() => setHoldingPray(true)}
-                  onPointerUp={() => setHoldingPray(false)}
-                  onPointerLeave={() => setHoldingPray(false)}
-                  onPointerCancel={() => setHoldingPray(false)}
-                >
-                  🙏 {holdingPray ? `กำลังรับพร +${settings.economy.cameraPrayPerSecond}/วิ...` : 'กดคลิกค้างพนมมือ'}
-                </button>
-              </div>
-              <div class="tb-hint">
-                💡 หากเปิดกระจกกล้องมุมจออยู่ สามารถพนมมือจริงหน้ากล้อง (+{settings.economy.cameraPrayPerSecond}/วิ) ชูขวดน้ำแดง (+{settings.economy.redOfferingReward}) หรือเปิดไมค์สวดเสียงก้องวิหารได้เลย!
-              </div>
-            </div>
-          )}
-
-          {mantraMsg && <div class="tb-success-toast">{mantraMsg}</div>}
-        </div>
-
-        {/* Footer Unlock Button */}
-        <div class="tb-kiosk-footer">
-          <button
-            type="button"
-            class="tb-unlock-btn"
-            disabled={displayFaith <= 0}
+            class={`tb-btn tb-btn--lg tb-btn--block ${isEmpty ? '' : 'tb-btn--red'}`}
+            disabled={isEmpty}
             onClick={handleUnlockAndClose}
           >
-            {displayFaith > 0
-              ? `🔓 มี ${displayFaith} ${meta.unit} แล้ว • ปลดล็อกกลับไปแชทต่อ!`
-              : `🔒 กรุณาเติม${meta.unit}ให้มากกว่า 0 ก่อนปลดล็อก`}
+            <Icon name={isEmpty ? 'lock' : 'unlock'} size={19} />
+            {isEmpty
+              ? `เติม${meta.unit}ให้มากกว่า 0 ก่อนปลดล็อก`
+              : `ปลดล็อก กลับไปแชทต่อ (${displayFaith} ${meta.unit})`}
           </button>
         </div>
       </div>

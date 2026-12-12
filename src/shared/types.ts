@@ -1,11 +1,6 @@
 export type SectType = 'buddhism' | 'christianity' | 'agi_cult';
 
-export type DialogueEventType =
-  | 'onSend'
-  | 'onStreaming'
-  | 'onFinish'
-  | 'onLowFaith'
-  | 'onSin';
+export type DialogueEventType = 'onSend' | 'onStreaming' | 'onFinish' | 'onLowFaith' | 'onSin';
 
 export interface DialogueRule {
   id: string;
@@ -38,8 +33,20 @@ export interface HardwareConfig {
   micReverbMonitor: boolean;
 }
 
+export interface UiConfig {
+  /** แสดงป้ายตู้บุญบนหน้าแชท */
+  showWidget: boolean;
+  /** ย่อป้ายเหลือแค่ปุ่มกลม */
+  widgetCollapsed: boolean;
+  /** ตำแหน่งป้าย (ระยะจากขอบขวาและขอบล่างของจอ หน่วย px) */
+  widgetOffset: { right: number; bottom: number } | null;
+  /** แสดงกระจกกล้องบนหน้าแชท (เมื่อเปิดโหมดกล้องไว้) */
+  showCamera: boolean;
+}
+
 export interface SettingsConfig {
   emergencyBypass: boolean;
+  ui: UiConfig;
   economy: EconomyConfig;
   hardware: HardwareConfig;
   sinWords: string[];
@@ -79,14 +86,12 @@ export interface FaithState {
 
 export interface SectMetadata {
   id: SectType;
-  emoji: string;
   name: string;
+  shortName: string;
   templeName: string;
   unit: string;
   characterName: string;
   accentColor: string;
-  accentGlow: string;
-  bgGradient: string;
   knockLabel: string;
   knockSubLabel: string;
   sinTargetName: string;

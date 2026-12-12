@@ -14,8 +14,15 @@ const MODEL_URL =
 
 fs.mkdirSync(destWasmDir, { recursive: true });
 
+// ใช้แค่ไฟล์ SIMD ชุดเดียว (Chrome / Edge รุ่นปัจจุบันรองรับ SIMD หมดแล้ว)
+// ไม่ก๊อปชุด nosimd และชุด module เพราะไม่ได้ใช้และทำให้ไฟล์ zip ใหญ่ขึ้นราว 22 MB
+const WASM_FILES = ['vision_wasm_internal.js', 'vision_wasm_internal.wasm'];
+
 if (fs.existsSync(srcWasmDir)) {
-  for (const file of fs.readdirSync(srcWasmDir)) {
+  for (const file of fs.readdirSync(destWasmDir)) {
+    if (!WASM_FILES.includes(file)) fs.rmSync(path.join(destWasmDir, file), { force: true });
+  }
+  for (const file of WASM_FILES) {
     fs.copyFileSync(path.join(srcWasmDir, file), path.join(destWasmDir, file));
   }
   console.log('[prepare-mediapipe] Copied WASM files to public/mediapipe/wasm');
@@ -65,6 +72,11 @@ if (!fs.existsSync(destModelPath) || fs.statSync(destModelPath).size < 1_000_000
     console.log(`[prepare-mediapipe] Downloaded hand_landmarker.task (${sizeMb} MB)`);
   } catch (err) {
     console.warn('[prepare-mediapipe] Could not download hand_landmarker.task:', err.message);
+    console.warn(
+      '[prepare-mediapipe] ไม่มีไฟล์โมเดลจับมือ: กล้องจะจับท่าพนมมือไม่ได้ (ชูขวดน้ำแดงยังใช้ได้)\n' +
+        `  ดาวน์โหลดเองจาก ${MODEL_URL}\n  แล้ววางไว้ที่ public/mediapipe/hand_landmarker.task จากนั้น build ใหม่`
+    );
+    if (process.env.CI) process.exit(1);
   }
 } else {
   console.log('[prepare-mediapipe] hand_landmarker.task already exists.');

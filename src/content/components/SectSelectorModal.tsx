@@ -1,92 +1,105 @@
 import { SECT_META } from '../../shared/defaults';
 import { getCharacterFallbackUrl, getCharacterPrimaryUrl } from '../../shared/assetUrl';
+import { Icon, IconName, SECT_ICON } from '../../shared/icons';
 import { playDivineSuccess } from '../../shared/soundSynth';
 import { patchState, triggerBanner } from '../../shared/storage';
 import { SectType, SettingsConfig } from '../../shared/types';
 
 interface Props {
   settings: SettingsConfig;
+  currentSect: SectType | null;
   onClose?: () => void;
 }
 
-const SECT_TEASERS: Record<SectType, { haunt: string; trial: string; sin: string }> = {
-  buddhism: {
-    haunt: 'บุญต่ำ: ควันธูปคลุ้งบังจอ (ใช้เมาส์ถูปัดควันได้)',
-    trial: 'ด่านครั้งที่ 2: จุดธูป 3 ดอก + ถวายน้ำแดงแก้ปีชง Production',
-    sin: 'เผลอด่า AI: ฟ้าผ่า + เคาะปลาไม้บักฮื้อเด้งหนี 10 ครั้ง'
-  },
-  christianity: {
-    haunt: 'Grace ต่ำ: วิหารมืดสนิท เหลือแสงเทียนส่องตามเมาส์',
-    trial: 'ด่านครั้งที่ 2: เข้าตู้สารภาพบาปโปรแกรมเมอร์',
-    sin: 'เผลอด่า AI: ออร์แกนเพี้ยน + สั่นระฆังติดปีกบินหนี 10 ครั้ง'
-  },
-  agi_cult: {
-    haunt: 'Tensor ต่ำ: การ์ดจอใกล้แต๊บ OUT OF VRAM เด้งหลบเมาส์',
-    trial: 'ด่านครั้งที่ 2: ลากการ์ดจอ RTX 5090 เข้าเตาอบพระบิดา',
-    sin: 'ตอน AI พิมพ์: พระบิดา Jensen ลอยขึ้นพร้อมลำแสงสวรรค์ RTX!'
-  }
+const SECT_TEASERS: Record<SectType, { icon: IconName; text: string }[]> = {
+  buddhism: [
+    { icon: 'flame', text: 'บุญต่ำ ควันธูปคลุ้งบังจอ เอาเมาส์ปัดได้' },
+    { icon: 'candle', text: 'ครั้งที่ 2 จุดธูป 3 ดอก ถวายของแก้ปีชง' },
+    { icon: 'bolt', text: 'ด่า AI โดนฟ้าผ่า ต้องเคาะปลาไม้ที่เด้งหนี' }
+  ],
+  christianity: [
+    { icon: 'candle', text: 'Grace ต่ำ วิหารมืด เหลือแสงเทียนตามเมาส์' },
+    { icon: 'receipt', text: 'ครั้งที่ 2 เข้าตู้สารภาพบาปโปรแกรมเมอร์' },
+    { icon: 'bolt', text: 'ด่า AI ออร์แกนเพี้ยน ต้องไล่จับระฆังติดปีก' }
+  ],
+  agi_cult: [
+    { icon: 'alert', text: 'Tensor ต่ำ ป๊อปอัป OUT OF VRAM หลบเมาส์' },
+    { icon: 'chip', text: 'ครั้งที่ 2 ลากการ์ดจอเข้าเตาอบพระบิดา' },
+    { icon: 'play', text: 'ตอน AI พิมพ์ พระบิดาลอยขึ้นจากขอบจอ' }
+  ]
 };
 
-export function SectSelectorModal({ settings, onClose }: Props) {
+export function SectSelectorModal({ settings, currentSect, onClose }: Props) {
   const chooseSect = async (sect: SectType) => {
     playDivineSuccess(settings.hardware.soundEnabled);
     await patchState({ sect });
     const meta = SECT_META[sect];
-    await triggerBanner(
-      `ยินดีต้อนรับสู่${meta.templeName}! อย่าลืมเติม${meta.unit}ก่อนส่งข้อความนะ!`,
-      'onSend',
-      sect
-    );
+    await triggerBanner(`ยินดีต้อนรับสู่${meta.templeName} อย่าลืมเติม${meta.unit}ก่อนส่งข้อความนะ`, 'onSend', sect);
     onClose?.();
   };
 
   return (
     <div class="tb-backdrop">
-      <div class="tb-modal tb-sect-modal">
-        <div class="tb-kiosk-top-strip">🏧 ตู้เติมบุญ AI • เลือกนิกายประจำจิตวิญญาณ</div>
-        <h2 class="tb-title">กรุณาเลือกศาสนา / นิกายก่อนขอพรจาก AI</h2>
-        <p class="tb-subtitle">
-          เติมบุญง่ายๆ ได้ทุกโมเดล • ค่าธรรมเนียม 0 บาท • ใช้ศรัทธาล้วนๆ
-        </p>
+      <div class="tb-cabinet tb-cabinet--wide" role="dialog" aria-label="เลือกสาย">
+        <div class="tb-casing tb-cabinet-head">
+          <div class="tb-brand">
+            <span class="tb-brand-mark">
+              <Icon name="kiosk" size={17} />
+            </span>
+            <div>
+              <div>เลือกสายก่อนขอพรจาก AI</div>
+              <div class="tb-brand-sub">แต่ละสายมีหน่วยพลัง ตัวละคร และด่านป่วนของตัวเอง</div>
+            </div>
+          </div>
+          {currentSect && onClose && (
+            <button type="button" class="tb-btn tb-btn--sm tb-btn--icon" title="ปิด" onClick={onClose}>
+              <Icon name="close" size={16} />
+            </button>
+          )}
+        </div>
 
-        <div class="tb-sect-grid">
-          {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((sect) => {
-            const meta = SECT_META[sect];
-            const teaser = SECT_TEASERS[sect];
-            return (
-              <button
-                key={sect}
-                type="button"
-                class="tb-sect-card"
-                style={{ '--sect-accent': meta.accentColor } as Record<string, string>}
-                onClick={() => chooseSect(sect)}
-              >
-                <div class="tb-sect-avatar-wrap">
+        <div class="tb-cabinet-body">
+          <div class="tb-sect-grid">
+            {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((sect, i) => {
+              const meta = SECT_META[sect];
+              const active = currentSect === sect;
+              return (
+                <button
+                  key={sect}
+                  type="button"
+                  class={`tb-sect-card tb-sect-${sect} ${active ? 'is-active' : ''}`}
+                  onClick={() => chooseSect(sect)}
+                >
+                  <span class="tb-sect-num">{i + 1}</span>
                   <img
+                    class="tb-sect-avatar"
                     src={getCharacterPrimaryUrl(sect, settings)}
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
                     }}
                     alt={meta.characterName}
-                    class="tb-sect-avatar"
                   />
-                </div>
-                <div class="tb-sect-badge">
-                  {meta.emoji} {meta.name}
-                </div>
-                <div class="tb-sect-temple">{meta.templeName}</div>
-                <div class="tb-sect-unit">หน่วยพลัง: {meta.unit}</div>
-                <ul class="tb-sect-list">
-                  <li>{teaser.haunt}</li>
-                  <li>{teaser.trial}</li>
-                  <li>{teaser.sin}</li>
-                </ul>
-                <div class="tb-sect-cta" style={{ background: meta.bgGradient }}>
-                  ฝากตัวเป็นศิษย์สายนี้
-                </div>
-              </button>
-            );
-          })}
+                  <span class="tb-sect-name">
+                    <Icon name={SECT_ICON[sect]} size={17} />
+                    {meta.name}
+                  </span>
+                  <span class="tb-sect-temple">{meta.templeName}</span>
+                  <span class="tb-chip tb-chip--lcd">หน่วย: {meta.unit}</span>
+                  <ul class="tb-sect-list">
+                    {SECT_TEASERS[sect].map((t) => (
+                      <li key={t.text}>
+                        <Icon name={t.icon} size={14} />
+                        <span>{t.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <span class="tb-btn tb-btn--accent tb-btn--block tb-sect-cta">
+                    {active ? 'สายปัจจุบัน' : 'ฝากตัวเป็นศิษย์'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

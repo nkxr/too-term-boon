@@ -1,5 +1,9 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { render } from 'preact';
+import '../shared/fonts.css';
+import '../shared/theme.css';
+import './camera.css';
+import { Icon, SECT_ICON } from '../shared/icons';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_FAITH_STATE, DEFAULT_SETTINGS, SECT_META } from '../shared/defaults';
 import { createCathedralReverb, playDivineSuccess } from '../shared/soundSynth';
@@ -13,6 +17,7 @@ function CameraMirrorApp() {
   const [settings, setSettings] = useState<SettingsConfig>(DEFAULT_SETTINGS);
   const [camError, setCamError] = useState<string>('');
   const [modelReady, setModelReady] = useState(false);
+  const [visionFailed, setVisionFailed] = useState(false);
   const [isPraying, setIsPraying] = useState(false);
   const [redHoldPct, setRedHoldPct] = useState(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
@@ -102,6 +107,7 @@ function CameraMirrorApp() {
         }
       } catch (err) {
         console.warn('[TermBoon Camera] โหลด MediaPipe ไม่สำเร็จ จะใช้เฉพาะสแกนของเซ่นสีแดง:', err);
+        if (!cancelled) setVisionFailed(true);
       }
 
       let lastVideoTime = -1;
@@ -140,7 +146,7 @@ function CameraMirrorApp() {
                   // กลับด้านซ้าย-ขวาให้ตรงกับกระจกเงา scaleX(-1)
                   const x = (1 - pt.x) * canvas.width;
                   const y = pt.y * canvas.height;
-                  ctx.fillStyle = detectedPray ? '#fde047' : 'rgba(56, 189, 248, 0.75)';
+                  ctx.fillStyle = detectedPray ? '#f7d46a' : 'rgba(251, 247, 238, 0.85)';
                   ctx.beginPath();
                   ctx.arc(x, y, detectedPray ? 3.5 : 2.2, 0, Math.PI * 2);
                   ctx.fill();
@@ -248,7 +254,7 @@ function CameraMirrorApp() {
           await adjustFaith(reward, { lastRedOfferingAt: Date.now() });
           if (curState.sect) {
             await triggerBanner(
-              `🥤 องค์ลง! ถวายของเซ่นสีแดงสดสำเร็จ รับโบนัสมหาศาล +${reward} ${SECT_META[curState.sect].unit}!`,
+              `องค์ลง ถวายของเซ่นสีแดงสำเร็จ รับโบนัส +${reward} ${SECT_META[curState.sect].unit}`,
               'onSend',
               curState.sect
             );
@@ -349,7 +355,7 @@ function CameraMirrorApp() {
               adjustFaith(reward);
               if (stateRef.current.sect) {
                 triggerBanner(
-                  `🎙️ เสียงสวดก้องกังวานถึงสวรรค์! รับโบนัส +${reward} ${SECT_META[stateRef.current.sect].unit}!`,
+                  `เสียงสวดก้องถึงสวรรค์ รับโบนัส +${reward} ${SECT_META[stateRef.current.sect].unit}`,
                   'onSend',
                   stateRef.current.sect
                 );
@@ -382,147 +388,52 @@ function CameraMirrorApp() {
   const meta = SECT_META[sect];
   const chants = settings.karaokeChants[sect] || ['สาธุ สาธุ สาธุ!'];
 
-  // --- โหมดกระจกกลมลอยมุมจอ (Bubble Iframe 158x158) ---
+  const eco = settings.economy;
+  const camStatus = camError
+    ? 'ยังไม่ได้อนุญาตกล้อง'
+    : isPraying
+      ? `พนมมือ +${eco.cameraPrayPerSecond}/วิ`
+      : visionFailed
+        ? 'ชูขวดน้ำแดงได้'
+        : modelReady
+          ? 'พนมมือ หรือชูน้ำแดง'
+          : 'กำลังเปิดกล้อง';
+
+  // --- โหมดกระจกกลมลอยมุมจอ ---
   if (isBubbleMode) {
     if (camError) {
       return (
-        <div
-          style={{
-            width: '100%',
-            height: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '12px',
-            textAlign: 'center',
-            background: '#0f172a',
-            gap: '6px'
-          }}
-        >
-          <div style={{ fontSize: '10.5px', color: '#fde047', fontWeight: 700 }}>
-            ต้องกดอนุญาตกล้องก่อน
-          </div>
+        <div class="cm-bubble cm-bubble--err">
+          <Icon name="camera" size={22} />
+          <b>ต้องอนุญาตกล้องก่อน</b>
           <button
             type="button"
+            class="tb-btn tb-btn--red tb-btn--sm"
             onClick={() => chrome.runtime.sendMessage({ type: 'TERMBOON_OPEN_SETUP' })}
-            style={{
-              padding: '4px 8px',
-              borderRadius: '99px',
-              border: '1px solid #fde047',
-              background: '#ea580c',
-              color: '#fff',
-              fontSize: '10px',
-              fontWeight: 800,
-              cursor: 'pointer'
-            }}
           >
-            🔓 อนุญาต 1 ครั้ง
+            อนุญาต
           </button>
-          <button
-            type="button"
-            onClick={handleFallbackToSidePanel}
-            style={{
-              padding: '3px 8px',
-              borderRadius: '99px',
-              border: '1px solid #64748b',
-              background: '#1e293b',
-              color: '#cbd5e1',
-              fontSize: '9.5px',
-              cursor: 'pointer'
-            }}
-          >
-            เปิดใน Side Panel
+          <button type="button" class="cm-link" onClick={handleFallbackToSidePanel}>
+            เปิดในแถบข้าง
           </button>
         </div>
       );
     }
-
     return (
-      <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            transform: 'scaleX(-1)'
-          }}
-        />
-        <canvas
-          ref={overlayCanvasRef}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            pointerEvents: 'none'
-          }}
-        />
-
-        {redHoldPct > 0 && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '10px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              background: 'rgba(220, 38, 38, 0.92)',
-              color: '#fff',
-              fontSize: '10px',
-              fontWeight: 900,
-              padding: '2px 7px',
-              borderRadius: '99px',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            🥤 น้ำแดง {redHoldPct}%
-          </div>
-        )}
-
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '8px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            background: isPraying ? 'rgba(202, 138, 4, 0.92)' : 'rgba(15, 23, 42, 0.84)',
-            padding: '3px 8px',
-            borderRadius: '99px',
-            fontSize: '10px',
-            fontWeight: 800,
-            whiteSpace: 'nowrap',
-            border: '1px solid rgba(255,255,255,0.2)'
-          }}
-        >
-          <span>
-            {isPraying
-              ? `🙏 +${settings.economy.cameraPrayPerSecond}/วิ`
-              : modelReady
-              ? '🙏 พนมมือ / 🥤 น้ำแดง'
-              : '📷 กำลังตั้งจิต...'}
-          </span>
+      <div class={`cm-bubble ${isPraying ? 'is-praying' : ''}`}>
+        <video ref={videoRef} muted playsInline class="cm-video" />
+        <canvas ref={overlayCanvasRef} class="cm-canvas" />
+        {redHoldPct > 0 && <div class="cm-red">น้ำแดง {redHoldPct}%</div>}
+        <div class="cm-status">
+          <span>{camStatus}</span>
           {settings.hardware.enableMic && (
             <button
               type="button"
+              class={`cm-mic ${micActive ? 'is-on' : ''}`}
               onClick={toggleKaraokeMic}
-              title="เปิด/ปิดไมค์สวดมนต์เสียงก้องวิหาร"
-              style={{
-                background: micActive ? '#dc2626' : '#334155',
-                border: 'none',
-                color: '#fff',
-                borderRadius: '99px',
-                padding: '1px 5px',
-                fontSize: '10px',
-                cursor: 'pointer'
-              }}
+              title={micActive ? 'ปิดไมค์' : 'เปิดไมค์สวดมนต์'}
             >
-              🎙️
+              <Icon name="mic" size={12} stroke={2.4} />
             </button>
           )}
         </div>
@@ -532,203 +443,105 @@ function CameraMirrorApp() {
 
   // --- โหมดเต็มใน Chrome Side Panel ---
   return (
-    <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div
-        style={{
-          background: meta.bgGradient,
-          padding: '12px',
-          borderRadius: '14px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center'
-        }}
-      >
-        <div>
-          <div style={{ fontWeight: 900, fontSize: '15px' }}>📷 กระจกส่องศรัทธา & ไมค์วิหาร</div>
-          <div style={{ fontSize: '11px', opacity: 0.9 }}>
-            {meta.emoji} {meta.templeName}
+    <div class={`cm-panel tb-sect-${sect}`}>
+      <header class="tb-casing cm-head">
+        <div class="tb-brand">
+          <span class="tb-brand-mark">
+            <Icon name={SECT_ICON[sect]} size={17} />
+          </span>
+          <div>
+            <div>กระจกกล้อง และไมค์วิหาร</div>
+            <div class="tb-brand-sub">{meta.templeName}</div>
           </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: '20px', fontWeight: 900, color: '#fde047' }}>
-            {Math.max(0, Math.ceil(state.faith))}
-          </div>
-          <div style={{ fontSize: '10px' }}>{meta.unit}</div>
+        <div class="tb-lcd cm-lcd">
+          <span class="tb-seg" data-ghost="8888">
+            <span>{Math.min(9999, Math.max(0, Math.ceil(state.faith)))}</span>
+          </span>
         </div>
-      </div>
+      </header>
 
-      {/* กล้องพนมมือ & สแกนน้ำแดง */}
-      <div
-        style={{
-          background: '#0f172a',
-          border: isPraying ? '2px solid #fde047' : '1px solid #334155',
-          borderRadius: '16px',
-          padding: '12px',
-          textAlign: 'center'
-        }}
-      >
-        <div
-          style={{
-            position: 'relative',
-            width: '210px',
-            height: '210px',
-            margin: '0 auto',
-            borderRadius: '999px',
-            overflow: 'hidden',
-            border: `3px solid ${isPraying ? '#fde047' : meta.accentColor}`,
-            background: '#020617'
-          }}
-        >
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
-          />
-          <canvas
-            ref={overlayCanvasRef}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-          />
+      <section class="tb-panel cm-card">
+        <div class={`cm-mirror ${isPraying ? 'is-praying' : ''}`}>
+          <video ref={videoRef} muted playsInline class="cm-video" />
+          <canvas ref={overlayCanvasRef} class="cm-canvas" />
         </div>
-
-        <div style={{ marginTop: '10px', fontSize: '12.5px', fontWeight: 700, color: isPraying ? '#fde047' : '#cbd5e1' }}>
+        <p class="cm-lead">
           {camError
-            ? '⚠️ ยังไม่ได้อนุญาตสิทธิ์กล้อง กรุณากดปุ่มตั้งค่าสิทธิ์ด้านล่าง'
+            ? 'ยังไม่ได้อนุญาตกล้อง กดปุ่มด้านล่างเพื่อเปิดหน้าขออนุญาต'
             : isPraying
-            ? `🙏 ตรวจพบท่าพนมมือ! กำลังเติม +${settings.economy.cameraPrayPerSecond} ${meta.unit}/วินาที`
-            : '🙏 พนมมือ 2 ข้างหน้ากล้อง (+4/วิ) หรือชูขวดน้ำแดงแฟนต้าค้าง 1.5 วิ (+100)'}
-        </div>
-
+              ? `ตรวจพบท่าพนมมือ กำลังเติม +${eco.cameraPrayPerSecond} ${meta.unit}/วินาที`
+              : visionFailed
+                ? `โหลดตัวจับมือไม่สำเร็จ ยังชูขวดน้ำแดงค้าง 1.5 วินาทีได้ (+${eco.redOfferingReward})`
+                : `พนมมือหน้ากล้อง (+${eco.cameraPrayPerSecond}/วิ) หรือชูขวดน้ำแดงค้าง 1.5 วินาที (+${eco.redOfferingReward})`}
+        </p>
         {redHoldPct > 0 && (
-          <div style={{ marginTop: '6px', color: '#f87171', fontSize: '12px', fontWeight: 800 }}>
-            🥤 กำลังสแกนของเซ่นสีแดงสด... {redHoldPct}%
+          <div class="tb-meter is-low">
+            <i style={{ width: `${redHoldPct}%` }} />
           </div>
         )}
-        {cooldownLeft > 0 && (
-          <div style={{ marginTop: '4px', color: '#94a3b8', fontSize: '11px' }}>
-            คูลดาวน์ถวายน้ำแดงรอบถัดไป: {cooldownLeft} วินาที
-          </div>
-        )}
-
+        {cooldownLeft > 0 && <p class="cm-small">ชูน้ำแดงรอบถัดไปได้ในอีก {cooldownLeft} วินาที</p>}
         {camError && (
           <button
             type="button"
+            class="tb-btn tb-btn--red"
             onClick={() => chrome.runtime.sendMessage({ type: 'TERMBOON_OPEN_SETUP' })}
-            style={{
-              marginTop: '8px',
-              padding: '8px 14px',
-              borderRadius: '10px',
-              border: '1px solid #fde047',
-              background: '#ea580c',
-              color: '#fff',
-              fontWeight: 800,
-              cursor: 'pointer'
-            }}
           >
-            🔓 เปิดหน้าขออนุญาตกล้องและไมค์
+            <Icon name="unlock" size={16} /> เปิดหน้าขออนุญาตกล้องและไมค์
           </button>
         )}
-      </div>
+      </section>
 
-      {/* สตูดิโอไมค์สวดมนต์คาราโอเกะ เสียงก้องวิหาร Cathedral Reverb */}
-      <div
-        style={{
-          background: '#0f172a',
-          border: '1px solid #334155',
-          borderRadius: '16px',
-          padding: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px'
-        }}
-      >
-        <div style={{ fontWeight: 800, fontSize: '13.5px', color: '#fde047' }}>
-          🎙️ สวดมนต์คาราโอเกะเสียงก้องวิหาร (+{settings.economy.micChantReward} {meta.unit})
+      <section class="tb-panel cm-card">
+        <div class="cm-card-head">
+          <Icon name="mic" size={18} />
+          <b>สวดคาราโอเกะ</b>
+          <span class="tb-chip tb-chip--accent">
+            +{eco.micChantReward} {meta.unit}
+          </span>
         </div>
-
-        <div
-          style={{
-            background: '#020617',
-            borderRadius: '12px',
-            padding: '10px',
-            textAlign: 'center',
-            border: '1px solid #1e293b'
-          }}
-        >
-          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-            วรรคที่ {verseIdx + 1} / {chants.length}
+        <div class="cm-verse tb-inset">
+          <div class="tb-label">
+            วรรคที่ {verseIdx + 1} จาก {chants.length}
           </div>
-          <div style={{ fontSize: '15px', fontWeight: 800, color: '#fef08a', margin: '6px 0' }}>
-            “{chants[verseIdx]}”
-          </div>
-          <div style={{ height: '8px', background: '#1e293b', borderRadius: '99px', overflow: 'hidden' }}>
-            <div
-              style={{
-                width: `${verseProgress}%`,
-                height: '100%',
-                background: 'linear-gradient(90deg, #f59e0b, #4ade80)',
-                transition: 'width 0.1s linear'
-              }}
-            />
+          <div class="cm-verse-text">{chants[verseIdx]}</div>
+          <div class="tb-meter">
+            <i style={{ width: `${verseProgress}%` }} />
           </div>
         </div>
-
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: '#cbd5e1' }}>
-          <input
-            type="checkbox"
-            checked={settings.hardware.micReverbMonitor}
-            onChange={(e) => {
-              const checked = (e.target as HTMLInputElement).checked;
+        <div class="cm-row">
+          <span>เสียงก้องวิหารออกลำโพง</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.hardware.micReverbMonitor}
+            aria-label="เสียงก้องวิหาร"
+            class="tb-toggle"
+            onClick={() => {
               patchSettings({
-                hardware: { ...settings.hardware, micReverbMonitor: checked }
+                hardware: { ...settings.hardware, micReverbMonitor: !settings.hardware.micReverbMonitor }
               });
-              if (micActive) {
-                stopKaraokeMic();
-              }
+              if (micActive) stopKaraokeMic();
             }}
           />
-          <span>🔊 เปิดเสียงเอคโค่ก้องวิหารออกลำโพงสด (Cathedral Reverb)</span>
-        </label>
-
+        </div>
         <button
           type="button"
+          class={`tb-btn tb-btn--block ${micActive ? 'tb-btn--red' : 'tb-btn--ink'}`}
           onClick={toggleKaraokeMic}
-          style={{
-            padding: '10px',
-            borderRadius: '10px',
-            border: 'none',
-            background: micActive ? '#dc2626' : 'linear-gradient(135deg, #0284c7, #2563eb)',
-            color: '#fff',
-            fontWeight: 800,
-            fontSize: '13px',
-            cursor: 'pointer'
-          }}
         >
-          {micActive
-            ? `⏹️ หยุดไมค์สวดมนต์ (ความดัง ${micVolume}%)`
-            : '🎙️ เริ่มเปิดไมค์สวดมนต์รับพร'}
+          <Icon name="mic" size={16} />
+          {micActive ? `หยุดไมค์ (ดัง ${micVolume}%)` : 'เริ่มสวดออกไมค์'}
         </button>
+      </section>
 
-        <button
-          type="button"
-          onClick={() =>
-            patchSettings({
-              hardware: { ...settings.hardware, useSidePanelForCamera: false }
-            })
-          }
-          style={{
-            padding: '7px',
-            borderRadius: '8px',
-            border: '1px solid #475569',
-            background: '#1e293b',
-            color: '#cbd5e1',
-            fontSize: '11px',
-            cursor: 'pointer'
-          }}
-        >
-          ↩️ สลับกลับไปแสดงเป็นกระจกกลมลอยในหน้าแชท
-        </button>
-      </div>
+      <button
+        type="button"
+        class="tb-btn tb-btn--ghost tb-btn--sm cm-back"
+        onClick={() => patchSettings({ hardware: { ...settings.hardware, useSidePanelForCamera: false } })}
+      >
+        <Icon name="reset" size={14} /> กลับไปใช้กระจกกลมบนหน้าแชท
+      </button>
     </div>
   );
 }

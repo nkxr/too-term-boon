@@ -28,6 +28,10 @@ function mergeSettings(raw?: Partial<SettingsConfig>): SettingsConfig {
       ...DEFAULT_SETTINGS.hardware,
       ...(raw?.hardware || {})
     },
+    ui: {
+      ...DEFAULT_SETTINGS.ui,
+      ...(raw?.ui || {})
+    },
     eventDialogues: {
       buddhism: {
         ...DEFAULT_SETTINGS.eventDialogues.buddhism,
@@ -78,10 +82,7 @@ export function subscribeStore(listener: (snapshot: StoreSnapshot) => void): () 
     })
     .catch(() => {});
 
-  const onChanged = (
-    changes: { [key: string]: chrome.storage.StorageChange },
-    areaName: string
-  ) => {
+  const onChanged = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
     if (areaName !== 'local') return;
     let updated = false;
     if (changes[STATE_KEY]) {
@@ -110,9 +111,7 @@ export function subscribeStore(listener: (snapshot: StoreSnapshot) => void): () 
 // คิวป้องกันการเขียนทับกันในโปรเซสเดียว
 let localWriteQueue: Promise<unknown> = Promise.resolve();
 
-function enqueueLocalStateUpdate(
-  mutator: (prev: FaithState) => FaithState
-): Promise<FaithState> {
+function enqueueLocalStateUpdate(mutator: (prev: FaithState) => FaithState): Promise<FaithState> {
   const next = localWriteQueue.then(async () => {
     const res = await chrome.storage.local.get([STATE_KEY]);
     const prev = mergeState(res[STATE_KEY]);
@@ -139,10 +138,7 @@ export async function patchState(patch: Partial<FaithState>): Promise<FaithState
   return enqueueLocalStateUpdate((prev) => ({ ...prev, ...patch }));
 }
 
-export async function adjustFaith(
-  delta: number,
-  extraPatch?: Partial<FaithState>
-): Promise<FaithState> {
+export async function adjustFaith(delta: number, extraPatch?: Partial<FaithState>): Promise<FaithState> {
   try {
     const resp = await chrome.runtime.sendMessage({
       type: 'TERMBOON_ADJUST_FAITH',
@@ -193,6 +189,10 @@ export async function patchSettings(patch: Partial<SettingsConfig>): Promise<Set
     hardware: {
       ...prev.hardware,
       ...(patch.hardware || {})
+    },
+    ui: {
+      ...prev.ui,
+      ...(patch.ui || {})
     }
   });
   await chrome.storage.local.set({ [SETTINGS_KEY]: updated });
@@ -221,4 +221,18 @@ export async function resetDemoState(keepSect: SectType | null = null): Promise<
   };
   await chrome.storage.local.set({ [STATE_KEY]: reset });
   return reset;
+}
+
+/** แก้เฉพาะค่าหน้าตาบนหน้าแชท (ป้าย / กล้อง) */
+export async function patchUi(patch: Partial<SettingsConfig['ui']>): Promise<SettingsConfig> {
+  const res = await chrome.storage.local.get([SETTINGS_KEY]);
+  const prev = mergeSettings(res[SETTINGS_KEY]);
+  return patchSettings({ ui: { ...prev.ui, ...patch } });
+}
+
+/** แก้เฉพาะค่าอุปกรณ์ (กล้อง / ไมค์ / เสียง) */
+export async function patchHardware(patch: Partial<SettingsConfig['hardware']>): Promise<SettingsConfig> {
+  const res = await chrome.storage.local.get([SETTINGS_KEY]);
+  const prev = mergeSettings(res[SETTINGS_KEY]);
+  return patchSettings({ hardware: { ...prev.hardware, ...patch } });
 }

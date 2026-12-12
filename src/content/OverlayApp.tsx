@@ -3,14 +3,12 @@ import { installCaptureSendInterceptor } from '../adapters';
 import { GateDecision, SiteAdapter } from '../adapters/types';
 import { DEFAULT_FAITH_STATE, DEFAULT_SETTINGS } from '../shared/defaults';
 import { findSinWord, matchCharacterDialogue } from '../shared/dialogueMatcher';
-import {
-  playFaithDepletedAlarm,
-  playSinPunishmentSound
-} from '../shared/soundSynth';
+import { playFaithDepletedAlarm, playSinPunishmentSound } from '../shared/soundSynth';
 import { adjustFaith, patchState, subscribeStore, triggerBanner } from '../shared/storage';
 import { FaithState, SettingsConfig } from '../shared/types';
+import { patchUi } from '../shared/storage';
 import { CameraBubbleFrame } from './components/CameraBubbleFrame';
-import { CharacterBubble } from './components/CharacterBubble';
+import { JensenAscension, ReceiptBubble, StreamingGuardian } from './components/CharacterBubble';
 import { KioskLockModal } from './components/KioskLockModal';
 import { MiniKioskWidget } from './components/MiniKioskWidget';
 import { PassiveHauntCanvas } from './components/PassiveHauntCanvas';
@@ -27,6 +25,9 @@ export function OverlayApp({ adapter }: Props) {
   const [settings, setSettings] = useState<SettingsConfig>(DEFAULT_SETTINGS);
   const [manualKioskOpen, setManualKioskOpen] = useState(false);
   const [manualSectPickerOpen, setManualSectPickerOpen] = useState(false);
+  const [dragOffset, setDragOffset] = useState<{ right: number; bottom: number } | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   const stateRef = useRef<FaithState>(DEFAULT_FAITH_STATE);
   const settingsRef = useRef<SettingsConfig>(DEFAULT_SETTINGS);
@@ -37,8 +38,33 @@ export function OverlayApp({ adapter }: Props) {
       settingsRef.current = snap.settings;
       setState(snap.state);
       setSettings(snap.settings);
+      setLoaded(true);
     });
   }, []);
+
+  // คำสั่งจาก popup ขวาบน (เปิดตู้ / เลือกสาย / เช็กว่าหน้านี้มีตู้บุญไหม)
+  useEffect(() => {
+    const onMsg = (msg: { type?: string }, _sender: unknown, reply: (r: unknown) => void) => {
+      if (!msg || typeof msg.type !== 'string') return false;
+      if (msg.type === 'TERMBOON_PING') {
+        reply({ ok: true, site: adapter.name });
+        return false;
+      }
+      if (msg.type === 'TERMBOON_OPEN_KIOSK') {
+        setManualKioskOpen(true);
+        reply({ ok: true });
+        return false;
+      }
+      if (msg.type === 'TERMBOON_OPEN_SECT_PICKER') {
+        setManualSectPickerOpen(true);
+        reply({ ok: true });
+        return false;
+      }
+      return false;
+    };
+    chrome.runtime.onMessage.addListener(onMsg);
+    return () => chrome.runtime.onMessage.removeListener(onMsg);
+  }, [adapter]);
 
   // 1. ติดตั้งตัวดักปุ่มส่งแบบ Capture Phase (ไม่แก้ไขข้อความในช่องพิมพ์แม้แต่อักขระเดียว!)
   useEffect(() => {
@@ -66,11 +92,7 @@ export function OverlayApp({ adapter }: Props) {
         }
 
         // ด่านบังคับ Prompt ครั้งที่ 2 หลังกด Demo Reset (100% deterministic!)
-        if (
-          curState.demoLockPrompt2 &&
-          curState.promptCount === 1 &&
-          !curState.prompt2TrialCleared
-        ) {
+        if (curState.demoLockPrompt2 && curState.promptCount === 1 && !curState.prompt2TrialCleared) {
           return { block: true, reason: 'prompt2_trial' };
         }
 
@@ -178,17 +200,14 @@ export function OverlayApp({ adapter }: Props) {
       if (!streamingNow) return;
 
       // เช็กโหมดบังคับพนมมือค้างขณะ AI พิมพ์
-      if (
-        curSettings.hardware.requireHandsWhileStreaming &&
-        Date.now() - curState.lastPrayHeartbeat > 2500
-      ) {
+      if (curSettings.hardware.requireHandsWhileStreaming && Date.now() - curState.lastPrayHeartbeat > 2500) {
         adapter.clickStop();
         wasStreamingLocal = false;
         playFaithDepletedAlarm(curSettings.hardware.soundEnabled);
         await patchState({ aiIsStreaming: false });
         if (curState.sect) {
           await triggerBanner(
-            'ศรัทธาขาดตอน! เจ้าปล่อยมือจากการพนมกลางคัน คำตอบจึงถูกตัดจบเดี๋ยวนี้!',
+            'ศรัทธาขาดตอน ปล่อยมือจากการพนมกลางคัน คำตอบจึงถูกตัดจบตรงนี้',
             'onLowFaith',
             curState.sect
           );
@@ -220,9 +239,53 @@ export function OverlayApp({ adapter }: Props) {
     return () => window.clearInterval(interval);
   }, [adapter]);
 
-  if (settings.emergencyBypass) {
+  if (!loaded || settings.emergencyBypass) {
     return null;
   }
+
+  // ลากย้ายกลุ่มป้ายตู้บุญ (ป้าย + สลิป + กล้อง) แล้วจำตำแหน่งไว้
+  const offset = dragOffset || settings.ui.widgetOffset || { right: 20, bottom: 104 };
+  const clampOffset = (o: { right: number; bottom: number }) => ({
+    right: Math.round(Math.min(Math.max(8, o.right), window.innerWidth - 80)),
+    bottom: Math.round(Math.min(Math.max(8, o.bottom), window.innerHeight - 80))
+  });
+  const startDrag = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const base = { ...offset };
+    let moved = false;
+    let latest = base;
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true;
+      latest = clampOffset({ right: base.right - dx, bottom: base.bottom - dy });
+      setDragOffset(latest);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      if (moved) {
+        // กันไม่ให้การปล่อยเมาส์หลังลากกลายเป็นการคลิกปุ่ม
+        const swallow = (ce: Event) => {
+          ce.stopPropagation();
+          ce.preventDefault();
+        };
+        dockRef.current?.addEventListener('click', swallow, { capture: true, once: true });
+        window.setTimeout(() => dockRef.current?.removeEventListener('click', swallow, true), 60);
+        patchUi({ widgetOffset: latest }).finally(() => setDragOffset(null));
+      }
+    };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+  };
+
+  const cameraAvailable =
+    settings.hardware.setupCompleted &&
+    settings.hardware.enableCamera &&
+    !settings.hardware.useSidePanelForCamera;
 
   const showSectModal = !state.sect || manualSectPickerOpen;
   const showKioskModal =
@@ -233,33 +296,43 @@ export function OverlayApp({ adapter }: Props) {
 
   return (
     <div class="tb-root">
-      <PassiveHauntCanvas
-        state={state}
-        settings={settings}
-        onOpenKiosk={() => setManualKioskOpen(true)}
-      />
+      <PassiveHauntCanvas state={state} settings={settings} onOpenKiosk={() => setManualKioskOpen(true)} />
 
-      <MiniKioskWidget
-        state={state}
-        settings={settings}
-        onOpenKiosk={() => setManualKioskOpen(true)}
-        onOpenSectPicker={() => setManualSectPickerOpen(true)}
-      />
+      <JensenAscension state={state} settings={settings} />
 
-      <CameraBubbleFrame state={state} settings={settings} />
-
-      <CharacterBubble state={state} settings={settings} />
+      <div
+        ref={dockRef}
+        class={`tb-dock ${dragOffset ? 'is-dragging' : ''}`}
+        style={{ right: `${offset.right}px`, bottom: `${offset.bottom}px` }}
+      >
+        <div class="tb-dock-col">
+          <ReceiptBubble state={state} settings={settings} />
+          <StreamingGuardian state={state} settings={settings} />
+        </div>
+        <div class="tb-dock-col">
+          <CameraBubbleFrame state={state} settings={settings} />
+          {settings.ui.showWidget && (
+            <MiniKioskWidget
+              state={state}
+              settings={settings}
+              onOpenKiosk={() => setManualKioskOpen(true)}
+              onOpenSectPicker={() => setManualSectPickerOpen(true)}
+              onDragStart={startDrag}
+              cameraAvailable={cameraAvailable}
+            />
+          )}
+        </div>
+      </div>
 
       {showSectModal && (
         <SectSelectorModal
           settings={settings}
+          currentSect={state.sect}
           onClose={() => setManualSectPickerOpen(false)}
         />
       )}
 
-      {state.prompt2TrialActive && !showSectModal && (
-        <SecondPromptTrial state={state} settings={settings} />
-      )}
+      {state.prompt2TrialActive && !showSectModal && <SecondPromptTrial state={state} settings={settings} />}
 
       {showKioskModal && (
         <KioskLockModal

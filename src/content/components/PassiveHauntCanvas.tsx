@@ -1,4 +1,6 @@
+import type * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '../../shared/icons';
 import { FaithState, SettingsConfig } from '../../shared/types';
 
 interface Props {
@@ -135,9 +137,9 @@ export function PassiveHauntCanvas({ state, settings, onOpenKiosk }: Props) {
     return (
       <>
         <canvas ref={canvasRef} class="tb-smoke-canvas" />
-        <div class="tb-low-faith-pill">
-          🕯️ แต้มบุญเหลือน้อย! ควันธูปเริ่มบังหน้าแชท (ขยับเมาส์ถูปัดควัน หรือกดเติมบุญ)
-        </div>
+        <LowPill onOpenKiosk={onOpenKiosk} icon="flame">
+          แต้มบุญเหลือน้อย ควันธูปเริ่มบังจอ ขยับเมาส์ปัดควันได้
+        </LowPill>
       </>
     );
   }
@@ -153,9 +155,9 @@ export function PassiveHauntCanvas({ state, settings, onOpenKiosk }: Props) {
             background: `radial-gradient(circle ${candleRadius}px at ${mousePos.x}px ${mousePos.y}px, rgba(254, 243, 199, 0.06) 0%, rgba(251, 191, 36, 0.12) 42%, rgba(8, 10, 24, 0.93) 100%)`
           }}
         />
-        <div class="tb-low-faith-pill">
-          🕯️ Grace ริบหรี่! วิหารตกอยู่ในความมืด ใช้แสงเทียนปลายเมาส์ส่องอ่าน หรือรีบเติม Grace
-        </div>
+        <LowPill onOpenKiosk={onOpenKiosk} icon="candle">
+          Grace ริบหรี่ วิหารมืดลง ใช้แสงเทียนปลายเมาส์ส่องอ่าน
+        </LowPill>
       </>
     );
   }
@@ -175,35 +177,64 @@ export function PassiveHauntCanvas({ state, settings, onOpenKiosk }: Props) {
   return (
     <>
       <div class="tb-gpu-artifact-overlay" />
+      <LowPill onOpenKiosk={onOpenKiosk} icon="alert">
+        พลัง Tensor ต่ำ การ์ดจอเริ่มรวน
+      </LowPill>
       {vramPopups.map((popup) => (
-        <div
-          key={popup.id}
-          class="tb-vram-popup"
-          style={{ left: `${popup.x}%`, top: `${popup.y}%` }}
-          onMouseEnter={() => dodgePopup(popup.id)}
-        >
+        <div key={popup.id} class="tb-vram-popup" style={{ left: `${popup.x}%`, top: `${popup.y}%` }}>
           <div class="tb-vram-titlebar">
-            <span>⚠️ CUDA ERROR: OUT OF VRAM!</span>
+            <span>nvidia-smi.exe</span>
             <button
               type="button"
               class="tb-vram-fake-close"
               onMouseEnter={() => dodgePopup(popup.id)}
               onClick={() => dodgePopup(popup.id)}
             >
-              ✕
+              <Icon name="close" size={12} stroke={2.5} />
             </button>
           </div>
           <div class="tb-vram-body">
-            <div>{popup.code}</div>
-            <div style={{ fontSize: '11px', opacity: 0.85, marginTop: '4px' }}>
-              การ์ดจอใกล้แต๊บ! กดปิดไม่ได้จนกว่าจะเติมพลัง Tensor!
+            <div class="tb-vram-err">
+              <span class="tb-vram-x">
+                <Icon name="close" size={16} stroke={3} />
+              </span>
+              <div>
+                <b>CUDA ERROR: OUT OF VRAM</b>
+                <code>{popup.code}</code>
+              </div>
             </div>
-            <button type="button" class="tb-vram-topup-btn" onClick={onOpenKiosk}>
-              ⚡ เติมพลัง Tensor เดี๋ยวนี้
-            </button>
+            <div class="tb-vram-note">การ์ดจอใกล้แต๊บ ปิดหน้าต่างนี้ไม่ได้จนกว่าจะเติมพลัง Tensor</div>
+            <div class="tb-vram-actions">
+              <button type="button" class="tb-vram-btn" onClick={onOpenKiosk}>
+                เติมพลัง Tensor
+              </button>
+              <button type="button" class="tb-vram-btn" onMouseEnter={() => dodgePopup(popup.id)}>
+                ยกเลิก
+              </button>
+            </div>
           </div>
         </div>
       ))}
     </>
+  );
+}
+
+function LowPill({
+  onOpenKiosk,
+  icon,
+  children
+}: {
+  onOpenKiosk: () => void;
+  icon: 'flame' | 'candle' | 'alert';
+  children: preact.ComponentChildren;
+}) {
+  return (
+    <div class="tb-lowpill" role="status">
+      <Icon name={icon} size={16} />
+      <span>{children}</span>
+      <button type="button" class="tb-btn tb-btn--red tb-btn--sm" onClick={onOpenKiosk}>
+        เติม
+      </button>
+    </div>
   );
 }

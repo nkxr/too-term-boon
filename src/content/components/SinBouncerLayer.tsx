@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SECT_META } from '../../shared/defaults';
 import { getSinTargetAssetUrl } from '../../shared/assetUrl';
+import { Icon } from '../../shared/icons';
 import { playDivineSuccess, playSectKnock } from '../../shared/soundSynth';
 import { patchState, triggerBanner } from '../../shared/storage';
 import { FaithState, SectType, SettingsConfig } from '../../shared/types';
@@ -171,11 +172,7 @@ export function SinBouncerLayer({ state, settings }: Props) {
         sinRemaining: 0,
         sinPardonedOnce: true
       });
-      await triggerBanner(
-        'ไถ่บาปครบถ้วนแล้ว! ปลดล็อกช่องแชทให้แก้ไขคำพูดหรือกดส่งต่อได้เลย!',
-        'onSend',
-        sect
-      );
+      await triggerBanner('ไถ่บาปครบแล้ว ปลดล็อกช่องแชทให้ แก้คำพูดหรือกดส่งต่อได้เลย', 'onSend', sect);
     } else {
       await patchState({ sinRemaining: nextRemaining });
     }
@@ -191,7 +188,7 @@ export function SinBouncerLayer({ state, settings }: Props) {
             <polyline
               points="115,0 65,210 125,215 50,420 110,425 35,600"
               fill="none"
-              stroke="#fef08a"
+              stroke="#fff6d0"
               stroke-width="10"
             />
           </svg>
@@ -200,13 +197,21 @@ export function SinBouncerLayer({ state, settings }: Props) {
 
       {state.sinRemaining > 0 && (
         <>
-          <div class="tb-sin-banner">
-            <div class="tb-sin-banner-title">
-              ⚡ ตรวจพบบาปทางวาจา ({state.lastSinWordFound || 'คำต้องห้าม'})! ช่องส่งถูกล็อกชั่วคราว!
+          <div class={`tb-sin-banner tb-sect-${sect}`} role="alert">
+            <div class="tb-casing tb-sin-head">
+              <Icon name="bolt" size={17} />
+              <span>ตรวจพบวจีกรรม</span>
+              <span class="tb-chip">{state.lastSinWordFound || 'คำต้องห้าม'}</span>
             </div>
-            <div class="tb-sin-banner-sub">
-              รีบไล่คลิก <strong>{meta.sinTargetName}</strong> ที่บินหนีบนจอให้ครบอีก{' '}
-              <span class="tb-sin-counter">{state.sinRemaining}</span> ครั้ง เพื่อไถ่บาป! (ข้อความเดิมยังอยู่ในช่องแชท)
+            <div class="tb-sin-body">
+              <div>
+                ไล่คลิก<b>{meta.sinTargetName}</b>ที่เด้งหนีให้ครบ ข้อความเดิมยังอยู่ในช่องแชท
+              </div>
+              <div class="tb-lcd tb-sin-lcd">
+                <span class="tb-seg" data-ghost="88">
+                  <span>{state.sinRemaining}</span>
+                </span>
+              </div>
             </div>
           </div>
 
@@ -214,10 +219,9 @@ export function SinBouncerLayer({ state, settings }: Props) {
             <button
               key={ent.id}
               type="button"
-              class="tb-bouncer-target"
+              class="tb-bouncer"
               style={{
-                transform: `translate3d(${ent.x}px, ${ent.y}px, 0)`,
-                filter: `drop-shadow(0 0 12px hsl(${ent.hue}, 92%, 58%))`
+                transform: `translate3d(${ent.x}px, ${ent.y}px, 0) rotate(${(ent.hue % 40) - 20}deg)`
               }}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -225,8 +229,7 @@ export function SinBouncerLayer({ state, settings }: Props) {
                 handleHitTarget(ent.id);
               }}
             >
-              <img src={assetUrl} alt={meta.sinTargetName} class="tb-bouncer-img" />
-              <span class="tb-bouncer-hit-tag">เคาะไถ่บาป!</span>
+              <img src={assetUrl} alt={meta.sinTargetName} class="tb-bouncer-img" draggable={false} />
             </button>
           ))}
         </>

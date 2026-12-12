@@ -1,21 +1,84 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import '../shared/fonts.css';
+import '../shared/theme.css';
+import './popup.css';
 import { DEFAULT_FAITH_STATE, DEFAULT_SETTINGS, SECT_META } from '../shared/defaults';
-import { adjustFaith, patchSettings, patchState, resetDemoState, subscribeStore } from '../shared/storage';
-import { FaithState, SectType, SettingsConfig } from '../shared/types';
+import { matchCharacterDialogue } from '../shared/dialogueMatcher';
+import { Icon, SECT_ICON } from '../shared/icons';
 import { playDivineSuccess, playKioskCoin } from '../shared/soundSynth';
+import {
+  adjustFaith,
+  patchHardware,
+  patchSettings,
+  patchState,
+  patchUi,
+  resetDemoState,
+  subscribeStore,
+  triggerBanner
+} from '../shared/storage';
+import { FaithState, SectType, SettingsConfig } from '../shared/types';
+
+const AI_SITES = [
+  { id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/', match: /(^|\.)chatgpt\.com$/ },
+  { id: 'gemini', label: 'Gemini', url: 'https://gemini.google.com/app', match: /^gemini\.google\.com$/ },
+  { id: 'claude', label: 'Claude', url: 'https://claude.ai/new', match: /(^|\.)claude\.ai$/ }
+];
+
+type TabInfo = { id: number | null; site: string | null; connected: boolean };
+type View = 'main' | 'demo';
+
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      class="tb-toggle"
+      onClick={() => onChange(!on)}
+    />
+  );
+}
 
 function PopupApp() {
   const [state, setState] = useState<FaithState>(DEFAULT_FAITH_STATE);
   const [settings, setSettings] = useState<SettingsConfig>(DEFAULT_SETTINGS);
-  const [statusMsg, setStatusMsg] = useState<string>('');
-  const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const [tab, setTab] = useState<TabInfo>({ id: null, site: null, connected: false });
+  const [view, setView] = useState<View>('main');
+  const [toast, setToast] = useState('');
+  const [shortcut, setShortcut] = useState('');
 
   useEffect(() => {
     chrome.tabs
       .query({ active: true, currentWindow: true })
-      .then(([tab]) => {
-        if (tab?.id) setActiveTabId(tab.id);
+      .then(async ([t]) => {
+        if (!t?.id) return;
+        let site: string | null = null;
+        try {
+          const host = t.url ? new URL(t.url).hostname : '';
+          site = AI_SITES.find((s) => s.match.test(host))?.label || null;
+        } catch {
+          site = null;
+        }
+        let connected = false;
+        if (site) {
+          try {
+            const res = await chrome.tabs.sendMessage(t.id, { type: 'TERMBOON_PING' });
+            connected = Boolean(res?.ok);
+          } catch {
+            connected = false;
+          }
+        }
+        setTab({ id: t.id, site, connected });
+      })
+      .catch(() => {});
+
+    chrome.commands
+      ?.getAll()
+      .then((cmds) => {
+        const c = cmds.find((x) => x.name === '_execute_action');
+        if (c?.shortcut) setShortcut(c.shortcut);
       })
       .catch(() => {});
 
@@ -25,345 +88,349 @@ function PopupApp() {
     });
   }, []);
 
-  const sectMeta = state.sect ? SECT_META[state.sect] : null;
-  const displayFaith = Math.max(0, Math.ceil(state.faith));
+  const sound = settings.hardware.soundEnabled;
+  const meta = state.sect ? SECT_META[state.sect] : null;
+  const faith = Math.max(0, Math.ceil(state.faith));
+  const systemOn = !settings.emergencyBypass;
+  const trialPending = state.demoLockPrompt2 && state.promptCount <= 1 && !state.prompt2TrialCleared;
+  const camReady = settings.hardware.setupCompleted && settings.hardware.enableCamera;
 
-  const showToast = (msg: string) => {
-    setStatusMsg(msg);
-    window.setTimeout(() => setStatusMsg(''), 2200);
+  const flash = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(''), 2200);
   };
 
-  const handleResetDemo = async () => {
-    await resetDemoState(null);
-    playDivineSuccess(settings.hardware.soundEnabled);
-    showToast('🎬 รีเซ็ตรอบเดโม่แล้ว! พร้อมเลือกศาสนาและล็อกด่านครั้งที่ 2');
-  };
-
-  const handleSelectSect = async (sect: SectType) => {
-    await patchState({ sect });
-    playKioskCoin(settings.hardware.soundEnabled);
-    showToast(`เปลี่ยนเป็น ${SECT_META[sect].emoji} ${SECT_META[sect].name} แล้ว`);
-  };
-
-  const handleToggleBypass = async () => {
-    const next = !settings.emergencyBypass;
-    await patchSettings({ emergencyBypass: next });
-    showToast(next ? '🚨 เปิดโหมดฉุกเฉิน: ปิดการบล็อกทั้งหมดชั่วคราว' : '✅ กลับมาเปิดระบบตู้เติมบุญตามปกติ');
-  };
-
-  const handleOpenSidePanel = async () => {
+  const sendToTab = async (type: string) => {
+    if (!tab.id || !tab.connected) return false;
     try {
-      if (activeTabId) {
-        // เรียกเป็นคำสั่งแรกทันทีเพื่อให้ Chrome รับ User Gesture ได้ 100%
-        await chrome.sidePanel.open({ tabId: activeTabId });
-        await patchSettings({
-          hardware: { ...settings.hardware, useSidePanelForCamera: true }
-        });
-        window.close();
-      } else {
-        showToast('กรุณาเปิดแท็บเว็บ AI ก่อนเปิดแถบข้าง');
-      }
+      await chrome.tabs.sendMessage(tab.id, { type });
+      return true;
     } catch {
-      showToast('ไม่สามารถเปิดแถบข้างได้ในแท็บนี้');
+      return false;
     }
   };
 
+  const openKiosk = async () => {
+    playKioskCoin(sound);
+    if (await sendToTab('TERMBOON_OPEN_KIOSK')) window.close();
+    else flash('เปิดได้เฉพาะในแท็บ ChatGPT, Gemini หรือ Claude');
+  };
+
+  const chooseSect = async (sect: SectType) => {
+    await patchState({ sect });
+    playKioskCoin(sound);
+    flash(`เปลี่ยนเป็น${SECT_META[sect].name}แล้ว`);
+  };
+
+  const resetDemo = async () => {
+    await resetDemoState(null);
+    playDivineSuccess(sound);
+    flash('เริ่มรอบเดโม่ใหม่แล้ว ข้อความที่ 2 จะติดด่านพิเศษ');
+  };
+
+  const simulateSin = async () => {
+    const sect = state.sect || 'buddhism';
+    const count = settings.economy.sinClickTargetCount;
+    await patchState({
+      sinRemaining: count,
+      sinTotal: count,
+      sinTriggerId: Date.now(),
+      lastSinWordFound: 'ทดสอบจากหน้าเดโม่'
+    });
+    await triggerBanner(matchCharacterDialogue('', sect, 'onSin', settings), 'onSin', sect);
+    window.close();
+  };
+
+  const openSidePanel = async () => {
+    try {
+      if (tab.id) {
+        await chrome.sidePanel.open({ tabId: tab.id });
+        await patchHardware({ useSidePanelForCamera: true });
+        window.close();
+      }
+    } catch {
+      flash('เปิดแถบข้างในแท็บนี้ไม่ได้');
+    }
+  };
+
+  let statusText = 'พร้อมรับคำขอ';
+  if (!systemOn) statusText = 'พักระบบอยู่ เว็บ AI ใช้ได้ปกติ';
+  else if (!state.sect) statusText = 'ยังไม่ได้เลือกสาย';
+  else if (state.sinRemaining > 0) statusText = `ติดบาป ต้องไถ่อีก ${state.sinRemaining} ครั้ง`;
+  else if (state.prompt2TrialActive) statusText = 'กำลังทำด่านพิเศษ';
+  else if (state.kioskLocked || faith <= 0) statusText = 'ยอดหมด แชทถูกล็อก';
+  else if (state.aiIsStreaming) statusText = `AI กำลังตอบ -${settings.economy.drainPerSecond}/วิ`;
+
   return (
-    <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      {/* Header */}
-      <div
-        style={{
-          background: sectMeta
-            ? sectMeta.bgGradient
-            : 'linear-gradient(135deg, #ea580c 0%, #f59e0b 100%)',
-          borderRadius: '14px',
-          padding: '12px 14px',
-          boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
-          border: '2px solid rgba(255,255,255,0.22)'
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <div style={{ fontSize: '16px', fontWeight: 800 }}>🏧 ตู้เติมบุญ AI</div>
-            <div style={{ fontSize: '11px', opacity: 0.9 }}>
-              {sectMeta ? `${sectMeta.emoji} ${sectMeta.templeName}` : 'ยังไม่ได้เลือกนิกาย'}
-            </div>
-          </div>
-          <div
-            style={{
-              background: 'rgba(15,23,42,0.72)',
-              padding: '6px 10px',
-              borderRadius: '10px',
-              textAlign: 'right'
-            }}
-          >
-            <div style={{ fontSize: '18px', fontWeight: 900, color: '#fde047' }}>
-              {displayFaith}
-            </div>
-            <div style={{ fontSize: '10px', color: '#e2e8f0' }}>
-              {sectMeta ? sectMeta.unit : 'แต้มบุญ'}
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            marginTop: '8px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontSize: '11px',
-            background: 'rgba(0,0,0,0.24)',
-            padding: '5px 8px',
-            borderRadius: '8px'
-          }}
-        >
-          <span>ส่งไปแล้ว: {state.promptCount} ครั้ง</span>
-          <span>
-            {state.demoLockPrompt2 && state.promptCount <= 1 && !state.prompt2TrialCleared
-              ? '🎯 ล็อกด่านครั้งที่ 2: พร้อม'
-              : '🔓 ด่านครั้งที่ 2: ผ่านแล้ว'}
+    <div class={`pp ${state.sect ? `tb-sect-${state.sect}` : ''} ${systemOn ? '' : 'is-off'}`}>
+      <header class="tb-casing pp-head">
+        <div class="tb-brand">
+          <span class="tb-brand-mark">
+            <Icon name="kiosk" size={17} />
           </span>
+          <div>
+            <div>ตู้เติมบุญ AI</div>
+            <div class="tb-brand-sub">
+              {tab.site
+                ? tab.connected
+                  ? `เชื่อมกับ ${tab.site} แล้ว`
+                  : `${tab.site}: รีเฟรชหน้าเว็บ 1 ครั้ง`
+                : 'แท็บนี้ไม่ใช่เว็บ AI'}
+            </div>
+          </div>
         </div>
-      </div>
-
-      {/* Emergency Bypass */}
-      <button
-        onClick={handleToggleBypass}
-        style={{
-          padding: '9px 12px',
-          borderRadius: '10px',
-          border: settings.emergencyBypass ? '2px solid #ef4444' : '1px solid #334155',
-          background: settings.emergencyBypass ? '#7f1d1d' : '#1e293b',
-          color: '#fff',
-          fontWeight: 700,
-          fontSize: '12px',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}
-      >
-        <span>🚨 Emergency Bypass (ปุ่มฉุกเฉินหน้าเวที)</span>
-        <span
-          style={{
-            padding: '2px 8px',
-            borderRadius: '99px',
-            fontSize: '11px',
-            background: settings.emergencyBypass ? '#ef4444' : '#475569'
-          }}
+        <label
+          class="pp-power"
+          title={`${systemOn ? 'กดเพื่อพักระบบ' : 'กดเพื่อเปิดระบบ'}${shortcut ? ` (เปิดหน้าต่างนี้ด้วย ${shortcut})` : ''}`}
         >
-          {settings.emergencyBypass ? 'เปิดอยู่' : 'ปิด'}
-        </span>
-      </button>
+          <span>{systemOn ? 'เปิด' : 'พัก'}</span>
+          <Toggle
+            on={systemOn}
+            label="เปิดปิดระบบตู้บุญ"
+            onChange={(v) => {
+              patchSettings({ emergencyBypass: !v });
+              flash(v ? 'เปิดระบบตู้บุญแล้ว' : 'พักระบบ เว็บ AI ใช้งานได้ปกติ');
+            }}
+          />
+        </label>
+      </header>
 
-      {/* Prominent Stage Demo Reset */}
-      <button
-        onClick={handleResetDemo}
-        style={{
-          padding: '12px',
-          borderRadius: '12px',
-          border: '2px solid #fde047',
-          background: 'linear-gradient(135deg, #dc2626 0%, #ea580c 100%)',
-          color: '#fff',
-          fontWeight: 800,
-          fontSize: '14px',
-          cursor: 'pointer',
-          boxShadow: '0 4px 14px rgba(234, 88, 12, 0.45)'
-        }}
-      >
-        🎬 เริ่มรอบเดโม่ (Reset Demo)
-      </button>
-
-      {/* Quick Sect Switcher */}
-      <div
-        style={{
-          background: '#1e293b',
-          borderRadius: '12px',
-          padding: '10px',
-          border: '1px solid #334155'
-        }}
-      >
-        <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '6px', fontWeight: 600 }}>
-          สลับศาสนา / นิกายทันใจ
+      <section class="pp-screen">
+        <div class="tb-lcd pp-lcd">
+          <div class="pp-lcd-top">
+            <span>
+              {meta ? (
+                <>
+                  <Icon name={SECT_ICON[state.sect!]} size={13} /> {meta.templeName}
+                </>
+              ) : (
+                'ยังไม่ได้เลือกสาย'
+              )}
+            </span>
+            <span>ยอดคงเหลือ</span>
+          </div>
+          <div class="pp-lcd-num">
+            <span class="tb-seg" data-ghost="8888">
+              <span>{faith > 9999 ? '9999' : faith}</span>
+            </span>
+            <span class="pp-lcd-unit">{meta ? meta.unit : 'แต้มบุญ'}</span>
+          </div>
+          <div class="pp-lcd-status">
+            <span>{statusText}</span>
+            <span>ส่งแล้ว {state.promptCount}</span>
+          </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
-          {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((s) => {
-            const m = SECT_META[s];
-            const active = state.sect === s;
-            return (
+        {tab.site ? (
+          <button
+            type="button"
+            class="tb-btn tb-btn--red tb-btn--block pp-main-btn"
+            disabled={!systemOn || !tab.connected}
+            onClick={openKiosk}
+          >
+            <Icon name="coin" size={19} />
+            {tab.connected ? 'เปิดตู้เติมบุญในหน้านี้' : 'รีเฟรชหน้าเว็บก่อน 1 ครั้ง'}
+          </button>
+        ) : (
+          <div class="pp-sites">
+            {AI_SITES.map((s) => (
               <button
-                key={s}
-                onClick={() => handleSelectSect(s)}
-                style={{
-                  padding: '7px 4px',
-                  borderRadius: '9px',
-                  border: active ? `2px solid ${m.accentColor}` : '1px solid #475569',
-                  background: active ? 'rgba(255,255,255,0.12)' : '#0f172a',
-                  color: '#f8fafc',
-                  cursor: 'pointer',
-                  fontSize: '11px',
-                  fontWeight: active ? 800 : 500
+                key={s.id}
+                type="button"
+                class="tb-btn tb-btn--sm"
+                onClick={() => chrome.tabs.create({ url: s.url })}
+              >
+                {s.label}
+                <Icon name="external" size={13} />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <nav class="pp-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'main'}
+          class={view === 'main' ? 'is-on' : ''}
+          onClick={() => setView('main')}
+        >
+          <Icon name="sliders" size={15} /> ใช้งาน
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'demo'}
+          class={view === 'demo' ? 'is-on' : ''}
+          onClick={() => setView('demo')}
+        >
+          <Icon name="play" size={15} /> โหมดเดโม่
+          {trialPending && <span class="pp-dot" title="ด่านพิเศษรออยู่" />}
+        </button>
+      </nav>
+
+      {view === 'main' && (
+        <>
+          <section class="pp-card pp-card--tight">
+            <div class="pp-seg">
+              {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  class={`pp-seg-btn tb-sect-${s} ${state.sect === s ? 'is-on' : ''}`}
+                  onClick={() => chooseSect(s)}
+                >
+                  <Icon name={SECT_ICON[s]} size={18} />
+                  <span>{SECT_META[s].shortName}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section class="pp-card">
+            <div class="pp-row">
+              <Icon name="kiosk" size={18} />
+              <div class="pp-row-text">
+                <b>ป้ายตู้บุญมุมจอ</b>
+              </div>
+              <Toggle
+                on={settings.ui.showWidget}
+                label="แสดงป้ายตู้บุญ"
+                onChange={(v) => patchUi({ showWidget: v })}
+              />
+            </div>
+            <div class={`pp-row ${camReady ? '' : 'is-disabled'}`}>
+              <Icon name="camera" size={18} />
+              <div class="pp-row-text">
+                <b>กระจกกล้อง</b>
+                {!camReady && <small>ยังไม่ได้เปิดโหมดกล้อง ตั้งที่ปุ่มอุปกรณ์ด้านล่าง</small>}
+              </div>
+              <Toggle
+                on={camReady && settings.ui.showCamera}
+                label="แสดงกระจกกล้อง"
+                onChange={(v) => camReady && patchUi({ showCamera: v })}
+              />
+            </div>
+            <div class="pp-row">
+              <Icon name={sound ? 'sound' : 'soundOff'} size={18} />
+              <div class="pp-row-text">
+                <b>เสียงประกอบ</b>
+              </div>
+              <Toggle on={sound} label="เสียงประกอบ" onChange={(v) => patchHardware({ soundEnabled: v })} />
+            </div>
+            {settings.ui.widgetOffset && (
+              <button
+                type="button"
+                class="tb-btn tb-btn--ghost tb-btn--sm pp-linkbtn"
+                onClick={() => patchUi({ widgetOffset: null, widgetCollapsed: false })}
+              >
+                <Icon name="reset" size={14} /> ย้ายป้ายกลับมุมขวาล่าง
+              </button>
+            )}
+          </section>
+        </>
+      )}
+
+      {view === 'demo' && (
+        <>
+          <section class="pp-card">
+            <button type="button" class="tb-btn tb-btn--gold tb-btn--block" onClick={resetDemo}>
+              <Icon name="reset" size={17} />
+              เริ่มรอบเดโม่ใหม่
+            </button>
+            <p class="pp-note">
+              ยอดและตัวนับกลับเป็น 0 ข้อความที่ 2 จะติดด่านพิเศษแน่นอน{' '}
+              <span class={`tb-chip ${trialPending ? 'tb-chip--accent' : ''}`}>
+                {trialPending ? 'ด่านรออยู่' : 'ด่านผ่านแล้ว'}
+              </span>
+            </p>
+            <div class="tb-label pp-mt">ตั้งยอดเร็ว และเรียกฉากทันที</div>
+            <div class="pp-grid3">
+              <button
+                type="button"
+                class="tb-btn tb-btn--sm"
+                onClick={() => {
+                  adjustFaith(30);
+                  playKioskCoin(sound);
                 }}
               >
-                <div style={{ fontSize: '16px' }}>{m.emoji}</div>
-                <div>{s === 'buddhism' ? 'พุทธมู' : s === 'christianity' ? 'คริสต์' : 'Jensen'}</div>
+                +30
               </button>
-            );
-          })}
-        </div>
-      </div>
+              <button
+                type="button"
+                class="tb-btn tb-btn--sm"
+                onClick={() => patchState({ faith: 12, kioskLocked: false })}
+              >
+                ยอดต่ำ 12
+              </button>
+              <button
+                type="button"
+                class="tb-btn tb-btn--sm"
+                onClick={() => patchState({ faith: 0, kioskLocked: true })}
+              >
+                หมด 0
+              </button>
+            </div>
+            <div class="pp-grid2 pp-gap">
+              <button
+                type="button"
+                class="tb-btn tb-btn--sm"
+                disabled={!state.sect || !tab.connected}
+                onClick={() => {
+                  patchState({ prompt2TrialActive: true });
+                  window.close();
+                }}
+              >
+                <Icon name="candle" size={15} /> ด่านพิเศษ
+              </button>
+              <button type="button" class="tb-btn tb-btn--sm" disabled={!tab.connected} onClick={simulateSin}>
+                <Icon name="bolt" size={15} /> ด่า AI
+              </button>
+            </div>
+            <div class="pp-row pp-mt">
+              <Icon name="pray" size={18} />
+              <div class="pp-row-text">
+                <b>บังคับพนมมือตอน AI ตอบ</b>
+                <small>ปล่อยมือ AI หยุดทันที</small>
+              </div>
+              <Toggle
+                on={settings.hardware.requireHandsWhileStreaming}
+                label="บังคับพนมมือ"
+                onChange={(v) => patchHardware({ requireHandsWhileStreaming: v })}
+              />
+            </div>
+          </section>
+        </>
+      )}
 
-      {/* Quick Faith Controls & Hardcore Prayer Mode */}
-      <div
-        style={{
-          background: '#1e293b',
-          borderRadius: '12px',
-          padding: '10px',
-          border: '1px solid #334155',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px'
-        }}
-      >
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <button
-            onClick={() => {
-              adjustFaith(30);
-              playKioskCoin(settings.hardware.soundEnabled);
-            }}
-            style={{
-              flex: 1,
-              padding: '7px',
-              borderRadius: '8px',
-              border: '1px solid #22c55e',
-              background: '#14532d',
-              color: '#dcfce7',
-              fontWeight: 700,
-              fontSize: '12px',
-              cursor: 'pointer'
-            }}
-          >
-            +30 บุญไว
-          </button>
-          <button
-            onClick={() => patchState({ faith: 12 })}
-            style={{
-              flex: 1,
-              padding: '7px',
-              borderRadius: '8px',
-              border: '1px solid #f59e0b',
-              background: '#78350f',
-              color: '#fef3c7',
-              fontWeight: 700,
-              fontSize: '12px',
-              cursor: 'pointer'
-            }}
-          >
-            เทสบุญต่ำ (12)
-          </button>
-          <button
-            onClick={() => patchState({ faith: 0, kioskLocked: true })}
-            style={{
-              flex: 1,
-              padding: '7px',
-              borderRadius: '8px',
-              border: '1px solid #ef4444',
-              background: '#7f1d1d',
-              color: '#fee2e2',
-              fontWeight: 700,
-              fontSize: '12px',
-              cursor: 'pointer'
-            }}
-          >
-            บุญหมด (0)
-          </button>
-        </div>
-
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '12px',
-            cursor: 'pointer',
-            color: '#e2e8f0'
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={settings.hardware.requireHandsWhileStreaming}
-            onChange={(e) =>
-              patchSettings({
-                hardware: {
-                  ...settings.hardware,
-                  requireHandsWhileStreaming: (e.target as HTMLInputElement).checked
-                }
-              })
-            }
-          />
-          <span>🙏 บังคับพนมมือค้างขณะ AI พิมพ์ (ปล่อยมือ = หยุดตอบ!)</span>
-        </label>
-      </div>
-
-      {/* Footer Navigation */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+      <footer class="pp-foot">
         <button
-          onClick={handleOpenSidePanel}
-          style={{
-            padding: '8px 6px',
-            borderRadius: '8px',
-            border: '1px solid #475569',
-            background: '#1e293b',
-            color: '#e2e8f0',
-            fontSize: '11px',
-            cursor: 'pointer'
-          }}
+          type="button"
+          class="tb-btn tb-btn--ghost tb-btn--sm"
+          onClick={openSidePanel}
+          disabled={!tab.id}
         >
-          📷 กล้องแถบข้าง
+          <Icon name="panel" size={15} /> กล้องแถบข้าง
         </button>
         <button
+          type="button"
+          class="tb-btn tb-btn--ghost tb-btn--sm"
           onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL('src/setup/setup.html') })}
-          style={{
-            padding: '8px 6px',
-            borderRadius: '8px',
-            border: '1px solid #475569',
-            background: '#1e293b',
-            color: '#e2e8f0',
-            fontSize: '11px',
-            cursor: 'pointer'
-          }}
         >
-          🎙️ ตั้งค่าสิทธิ์
+          <Icon name="mic" size={15} /> อุปกรณ์
         </button>
         <button
+          type="button"
+          class="tb-btn tb-btn--ghost tb-btn--sm"
           onClick={() => chrome.runtime.openOptionsPage()}
-          style={{
-            padding: '8px 6px',
-            borderRadius: '8px',
-            border: '1px solid #475569',
-            background: '#1e293b',
-            color: '#e2e8f0',
-            fontSize: '11px',
-            cursor: 'pointer'
-          }}
         >
-          ⚙️ ตั้งค่าระบบ
+          <Icon name="sliders" size={15} /> ตั้งค่า
         </button>
-      </div>
+      </footer>
 
-      {statusMsg && (
-        <div
-          style={{
-            background: '#0284c7',
-            color: '#fff',
-            padding: '7px 10px',
-            borderRadius: '8px',
-            fontSize: '11px',
-            textAlign: 'center',
-            fontWeight: 600
-          }}
-        >
-          {statusMsg}
+      {toast && (
+        <div class="pp-toast" role="status">
+          <Icon name="check" size={15} /> {toast}
         </div>
       )}
     </div>
@@ -371,6 +438,4 @@ function PopupApp() {
 }
 
 const root = document.getElementById('app');
-if (root) {
-  render(<PopupApp />, root);
-}
+if (root) render(<PopupApp />, root);

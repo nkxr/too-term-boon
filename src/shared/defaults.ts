@@ -3,46 +3,40 @@ import { DialogueEventType, DialogueRule, FaithState, SectMetadata, SectType, Se
 export const SECT_META: Record<SectType, SectMetadata> = {
   buddhism: {
     id: 'buddhism',
-    emoji: '🪷',
     name: 'พุทธสายมู',
+    shortName: 'พุทธมู',
     templeName: 'วัดดิจิทัลวรวิหาร',
     unit: 'แต้มบุญ',
     characterName: 'หลวงพ่อ AI',
-    accentColor: '#f59e0b',
-    accentGlow: 'rgba(245, 158, 11, 0.48)',
-    bgGradient: 'linear-gradient(135deg, #78350f 0%, #b45309 50%, #f59e0b 100%)',
+    accentColor: '#e8891a',
     knockLabel: 'เคาะปลาไม้บักฮื้อ',
-    knockSubLabel: 'กดปุ่มนี้หรือรัว Spacebar เพื่อสะสมแต้มบุญทีละป๊อก!',
+    knockSubLabel: 'กดปุ่ม หรือรัว Spacebar ได้ ป๊อกละบุญ',
     sinTargetName: 'ปลาไม้บักฮื้อ',
     defaultAvatarAsset: 'assets/monk.svg'
   },
   christianity: {
     id: 'christianity',
-    emoji: '✝️',
     name: 'คริสต์สายซอร์สโค้ด',
+    shortName: 'คริสต์',
     templeName: 'วิหารเซนต์ซอร์สโค้ด',
     unit: 'Grace',
     characterName: 'คุณพ่อบาทหลวง AI',
-    accentColor: '#60a5fa',
-    accentGlow: 'rgba(96, 165, 250, 0.48)',
-    bgGradient: 'linear-gradient(135deg, #1e1b4b 0%, #1d4ed8 55%, #38bdf8 100%)',
+    accentColor: '#2d4fa0',
     knockLabel: 'สั่นระฆังวิหาร',
-    knockSubLabel: 'กดปุ่มนี้หรือรัว Spacebar เพื่อรับพระหรรษทาน Grace!',
+    knockSubLabel: 'กดปุ่ม หรือรัว Spacebar เพื่อรับ Grace',
     sinTargetName: 'ระฆังทองติดปีก',
     defaultAvatarAsset: 'assets/priest.svg'
   },
   agi_cult: {
     id: 'agi_cult',
-    emoji: '🟢',
     name: 'ลัทธิพระบิดา AGI',
+    shortName: 'สาย AGI',
     templeName: 'วิหารซิลิคอนแห่งท่าน Jensen',
     unit: 'พลัง Tensor',
     characterName: 'พระบิดา Jensen',
-    accentColor: '#76b900',
-    accentGlow: 'rgba(118, 185, 0, 0.55)',
-    bgGradient: 'linear-gradient(135deg, #052e16 0%, #365314 50%, #76b900 100%)',
+    accentColor: '#5fa51e',
     knockLabel: 'ขัดเงาแจ็กเก็ตหนัง',
-    knockSubLabel: 'กดปุ่มนี้หรือรัว Spacebar เพื่ออัดไฟ CUDA เข้าการ์ดจอ!',
+    knockSubLabel: 'กดปุ่ม หรือรัว Spacebar เพื่ออัดไฟเข้าการ์ดจอ',
     sinTargetName: 'ชิปซิลิคอน RTX',
     defaultAvatarAsset: 'assets/jensen.png'
   }
@@ -216,11 +210,7 @@ export const DEFAULT_EVENT_DIALOGUES: Record<SectType, Record<DialogueEventType,
 };
 
 export const DEFAULT_MANTRAS: Record<SectType, string[]> = {
-  buddhism: [
-    'นะโม โค้ดไม่พัง บั๊กจงมลาย สาธุ',
-    'พุทโธ ธัมโม รันผ่านทีเดียวจบ',
-    'สัพเพ บั๊กกา อะนัตตา หายไปเทอญ'
-  ],
+  buddhism: ['นะโม โค้ดไม่พัง บั๊กจงมลาย สาธุ', 'พุทโธ ธัมโม รันผ่านทีเดียวจบ', 'สัพเพ บั๊กกา อะนัตตา หายไปเทอญ'],
   christianity: [
     'ขอพระเจ้าอวยพรให้บิลด์ผ่าน เอเมน',
     'จงยกโทษให้โค้ดอันยุ่งเหยิงของลูกด้วย',
@@ -234,11 +224,7 @@ export const DEFAULT_MANTRAS: Record<SectType, string[]> = {
 };
 
 export const DEFAULT_KARAOKE_CHANTS: Record<SectType, string[]> = {
-  buddhism: [
-    'นะโม ตัสสะ ภะคะวะโต โค้ดไม่พัง...',
-    'อะระหะโต สัมมา คอมไพล์ผ่านฉลุย...',
-    'บั๊กทั้งหลาย จงสลายเป็นศูนย์ สาธุ!'
-  ],
+  buddhism: ['นะโม ตัสสะ ภะคะวะโต โค้ดไม่พัง...', 'อะระหะโต สัมมา คอมไพล์ผ่านฉลุย...', 'บั๊กทั้งหลาย จงสลายเป็นศูนย์ สาธุ!'],
   christianity: [
     'ข้าแต่พระบิดาแห่งซอร์สโค้ดอันบริสุทธิ์...',
     'โปรดประทานพรให้เซิร์ฟเวอร์ไม่ล่มคืนนี้...',
@@ -253,6 +239,12 @@ export const DEFAULT_KARAOKE_CHANTS: Record<SectType, string[]> = {
 
 export const DEFAULT_SETTINGS: SettingsConfig = {
   emergencyBypass: false,
+  ui: {
+    showWidget: true,
+    widgetCollapsed: false,
+    widgetOffset: null,
+    showCamera: true
+  },
   economy: {
     initialFaith: 0,
     drainPerSecond: 5,

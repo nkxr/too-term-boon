@@ -1,0 +1,46 @@
+# build extension แล้วแนบไฟล์ zip ให้อัตโนมัติ
+# - push ขึ้น main: ได้ไฟล์ zip ในแท็บ Actions (Artifacts) ไว้ลองก่อน
+# - push tag เช่น v0.2.0: สร้างหน้า Release พร้อมไฟล์ termboon-ai.zip ให้คนดาวน์โหลด
+name: build-extension
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: build (โหลดโมเดลจับมือของ MediaPipe ด้วย)
+        run: npm run build
+        env:
+          CI: 'true'
+
+      - run: npm run zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termboon-ai
+          path: release/termboon-ai-v*.zip
+
+      - name: แนบไฟล์ zip ในหน้า Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/termboon-ai.zip
+            release/termboon-ai-v*.zip

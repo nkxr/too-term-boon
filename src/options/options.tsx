@@ -1,28 +1,45 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import '../shared/fonts.css';
+import '../shared/theme.css';
+import '../shared/pages.css';
 import { DEFAULT_SETTINGS, SECT_META } from '../shared/defaults';
-import {
-  getCharacterFallbackUrl,
-  getCharacterImagePool,
-  getCharacterPrimaryUrl
-} from '../shared/assetUrl';
+import { getCharacterFallbackUrl, getCharacterImagePool, getCharacterPrimaryUrl } from '../shared/assetUrl';
+import { Icon, IconName, SECT_ICON } from '../shared/icons';
 import { playDivineSuccess } from '../shared/soundSynth';
 import { getStore, patchSettings, resetAllSettingsToDefault } from '../shared/storage';
-import {
-  DialogueEventType,
-  DialogueRule,
-  EconomyConfig,
-  SectType,
-  SettingsConfig
-} from '../shared/types';
+import { DialogueEventType, DialogueRule, EconomyConfig, SectType, SettingsConfig } from '../shared/types';
+
+const SECTS: SectType[] = ['buddhism', 'christianity', 'agi_cult'];
 
 const EVENT_LABELS: Record<DialogueEventType, string> = {
-  onSend: 'ตอนกดส่งข้อความ (ทั่วไป)',
+  onSend: 'ตอนกดส่งข้อความ',
   onStreaming: 'ระหว่าง AI กำลังพิมพ์',
-  onFinish: 'เมื่อ AI พิมพ์ตอบเสร็จ',
-  onLowFaith: 'เมื่อแต้มบุญเหลือน้อย / หมดกลางคัน',
-  onSin: 'เมื่อเผลอพิมพ์คำบาปด่า AI'
+  onFinish: 'ตอน AI ตอบเสร็จ',
+  onLowFaith: 'ตอนยอดต่ำหรือหมดกลางคัน',
+  onSin: 'ตอนพิมพ์คำบาปด่า AI'
 };
+
+const ECONOMY_FIELDS: [keyof EconomyConfig, string, string][] = [
+  ['drainPerSecond', 'หักตอน AI ตอบ', 'ต่อวินาที'],
+  ['lowFaithThreshold', 'เริ่มป่วนจอเมื่อต่ำกว่า', 'หน่วย'],
+  ['knockReward', 'เคาะ / Spacebar', 'ต่อครั้ง'],
+  ['mantraTypingReward', 'พิมพ์บทสวดจบ', 'ต่อบท'],
+  ['cameraPrayPerSecond', 'พนมมือ', 'ต่อวินาที'],
+  ['micChantReward', 'สวดออกไมค์จบ', 'ต่อบท'],
+  ['redOfferingReward', 'ชูขวดน้ำแดง', 'ต่อครั้ง'],
+  ['redOfferingCooldownSec', 'รอชูน้ำแดงรอบใหม่', 'วินาที'],
+  ['trialBonusReward', 'โบนัสผ่านด่านพิเศษ', 'หน่วย'],
+  ['sinClickTargetCount', 'คลิกไถ่บาป', 'ครั้ง']
+];
+
+const HARDWARE_FIELDS: [keyof SettingsConfig['hardware'], IconName, string, string][] = [
+  ['soundEnabled', 'sound', 'เสียงประกอบ', 'เสียงเคาะ ระฆัง ฟ้าผ่า เหรียญหยอดตู้'],
+  ['enableCamera', 'camera', 'โหมดกล้อง', 'จับท่าพนมมือ และสแกนของเซ่นสีแดง'],
+  ['enableMic', 'mic', 'โหมดไมค์', 'สวดคาราโอเกะ'],
+  ['micReverbMonitor', 'sound', 'เสียงก้องวิหารออกลำโพง', 'ได้ยินเสียงตัวเองก้องขณะสวด แนะนำให้ใส่หูฟัง'],
+  ['requireHandsWhileStreaming', 'pray', 'บังคับพนมมือตอน AI ตอบ', 'ปล่อยมือเมื่อไหร่ AI หยุดตอบทันที']
+];
 
 function resizeImageToDataUrl(file: File, maxDim = 360): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -31,17 +48,15 @@ function resizeImageToDataUrl(file: File, maxDim = 360): Promise<string> {
       const img = new Image();
       img.onload = () => {
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
         const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           resolve(String(reader.result));
           return;
         }
-        ctx.drawImage(img, 0, 0, w, h);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL('image/png'));
       };
       img.onerror = reject;
@@ -52,582 +67,442 @@ function resizeImageToDataUrl(file: File, maxDim = 360): Promise<string> {
   });
 }
 
+/** กล่องข้อความหลายบรรทัด 1 บรรทัด = 1 รายการ (พิมพ์ขึ้นบรรทัดใหม่ได้ ไม่โดนตัดทิ้งระหว่างพิมพ์) */
+function LinesField({
+  value,
+  onChange,
+  rows = 3,
+  separator = 'line',
+  placeholder
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  rows?: number;
+  separator?: 'line' | 'comma';
+  placeholder?: string;
+}) {
+  const join = (arr: string[]) => arr.join(separator === 'line' ? '\n' : ', ');
+  const parse = (txt: string) =>
+    txt
+      .split(separator === 'line' ? '\n' : /[,\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const [draft, setDraft] = useState(join(value));
+
+  useEffect(() => {
+    if (join(parse(draft)) !== join(value)) setDraft(join(value));
+  }, [value.join('\u0001')]);
+
+  if (separator === 'comma' && rows === 1) {
+    return (
+      <input
+        type="text"
+        class="tb-field"
+        value={draft}
+        placeholder={placeholder}
+        onInput={(e) => {
+          const txt = (e.target as HTMLInputElement).value;
+          setDraft(txt);
+          onChange(parse(txt));
+        }}
+      />
+    );
+  }
+  return (
+    <textarea
+      class="tb-field pg-textarea"
+      rows={rows}
+      value={draft}
+      placeholder={placeholder}
+      onInput={(e) => {
+        const txt = (e.target as HTMLTextAreaElement).value;
+        setDraft(txt);
+        onChange(parse(txt));
+      }}
+    />
+  );
+}
+
 function OptionsApp() {
   const [settings, setSettings] = useState<SettingsConfig>(DEFAULT_SETTINGS);
-  const [sinWordsInput, setSinWordsInput] = useState('');
-  const [activeDialogueSect, setActiveDialogueSect] = useState<SectType>('buddhism');
+  const [dialogueSect, setDialogueSect] = useState<SectType>('buddhism');
+  const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
-    getStore().then(({ settings: loaded }) => {
-      setSettings(loaded);
-      setSinWordsInput(loaded.sinWords.join(', '));
-    });
+    getStore().then(({ settings: loaded }) => setSettings(loaded));
   }, []);
 
-  const flashToast = (msg: string) => {
+  const edit = (fn: (prev: SettingsConfig) => SettingsConfig) => {
+    setSettings(fn);
+    setDirty(true);
+  };
+
+  const flash = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(''), 2600);
   };
 
-  const handleSaveAll = async () => {
-    const parsedSinWords = sinWordsInput
-      .split(/[,\n]+/)
-      .map((w) => w.trim())
-      .filter(Boolean);
-
-    const updated: SettingsConfig = {
-      ...settings,
-      sinWords: parsedSinWords
-    };
-    await patchSettings(updated);
-    setSettings(updated);
-    playDivineSuccess(updated.hardware.soundEnabled);
-    flashToast('✅ บันทึกการตั้งค่าทั้งหมดแล้ว! ซิงค์ไปยังทุกแท็บทันที');
+  const saveAll = async () => {
+    // ไม่บันทึกค่า ui ทับ เพราะ popup อาจเพิ่งเปลี่ยนไป
+    await patchSettings({
+      economy: settings.economy,
+      hardware: settings.hardware,
+      sinWords: settings.sinWords,
+      dialogueRules: settings.dialogueRules,
+      eventDialogues: settings.eventDialogues,
+      mantras: settings.mantras,
+      karaokeChants: settings.karaokeChants
+    });
+    setDirty(false);
+    playDivineSuccess(settings.hardware.soundEnabled);
+    flash('บันทึกแล้ว ทุกแท็บใช้ค่าใหม่ทันที');
   };
 
-  const handleResetDefaults = async () => {
-    if (!window.confirm('ต้องการคืนค่าตั้งต้นทั้งหมดของตู้เติมบุญ AI หรือไม่?')) return;
+  const resetDefaults = async () => {
+    if (!window.confirm('คืนค่าตั้งต้นทั้งหมดของตู้เติมบุญ AI ใช่ไหม')) return;
     const def = await resetAllSettingsToDefault();
     setSettings(def);
-    setSinWordsInput(def.sinWords.join(', '));
-    flashToast('♻️ คืนค่าตั้งต้นทั้งหมดเรียบร้อยแล้ว');
+    setDirty(false);
+    flash('คืนค่าตั้งต้นเรียบร้อย');
   };
 
-  const updateEconomy = (key: keyof EconomyConfig, val: number) => {
-    setSettings((prev) => ({
-      ...prev,
-      economy: {
-        ...prev.economy,
-        [key]: Number.isFinite(val) ? val : 0
-      }
-    }));
-  };
-
-  const handleUploadCustomAvatar = async (sect: SectType, file?: File) => {
+  const uploadAvatar = async (sect: SectType, file?: File) => {
     if (!file) return;
     const dataUrl = await resizeImageToDataUrl(file, 380);
-    const nextImages = { ...settings.customImages, [sect]: dataUrl };
-    setSettings((prev) => ({ ...prev, customImages: nextImages }));
-    await patchSettings({ customImages: nextImages });
-    flashToast(`🖼️ อัปเดตรูปตัวละครของ ${SECT_META[sect].name} แล้ว!`);
+    const next = { ...settings.customImages, [sect]: dataUrl };
+    setSettings((prev) => ({ ...prev, customImages: next }));
+    await patchSettings({ customImages: next });
+    flash(`เปลี่ยนรูป${SECT_META[sect].characterName}แล้ว`);
   };
 
-  const handleClearCustomAvatar = async (sect: SectType) => {
-    const nextImages = { ...settings.customImages };
-    delete nextImages[sect];
-    setSettings((prev) => ({ ...prev, customImages: nextImages }));
-    await patchSettings({ customImages: nextImages });
-    flashToast('ล้างรูปที่อัปโหลดแล้ว กลับไปใช้ไฟล์ใน public/assets/');
+  const clearAvatar = async (sect: SectType) => {
+    const next = { ...settings.customImages };
+    delete next[sect];
+    setSettings((prev) => ({ ...prev, customImages: next }));
+    await patchSettings({ customImages: next });
+    flash('ลบรูปที่อัปโหลด กลับไปใช้รูปเดิม');
   };
 
-  const updateRule = (idx: number, patch: Partial<DialogueRule>) => {
-    setSettings((prev) => ({
+  const updateRule = (idx: number, patch: Partial<DialogueRule>) =>
+    edit((prev) => ({
       ...prev,
       dialogueRules: prev.dialogueRules.map((r, i) => (i === idx ? { ...r, ...patch } : r))
     }));
-  };
 
-  const addDialogueRule = () => {
-    const newRule: DialogueRule = {
-      id: `custom_${Date.now()}`,
-      category: 'หมวดคำถามใหม่',
-      keywords: ['ความรัก', 'เหงา'],
-      lines: {
-        buddhism: ['ความรักก็เป็นทุกข์นะโยม หันมาปั่นโค้ดต่อเถิด สาธุ!'],
-        christianity: ['ขอความรักอันบริสุทธิ์จงเยียวยาใจของลูกนะ เอเมน'],
-        agi_cult: ['แฟนไม่มีไม่เป็นไร การ์ดจอ RTX จะอยู่เคียงข้างเจ้าเสมอ!']
-      }
-    };
-    setSettings((prev) => ({
+  const addRule = () =>
+    edit((prev) => ({
       ...prev,
-      dialogueRules: [...prev.dialogueRules, newRule]
+      dialogueRules: [
+        ...prev.dialogueRules,
+        {
+          id: `custom_${Date.now()}`,
+          category: 'หมวดใหม่',
+          keywords: ['ความรัก', 'เหงา'],
+          lines: {
+            buddhism: ['ความรักก็เป็นทุกข์นะโยม หันมาปั่นโค้ดต่อเถิด สาธุ'],
+            christianity: ['ขอความรักอันบริสุทธิ์จงเยียวยาใจของลูกนะ เอเมน'],
+            agi_cult: ['แฟนไม่มีไม่เป็นไร การ์ดจอจะอยู่เคียงข้างเจ้าเสมอ']
+          }
+        }
+      ]
     }));
-  };
 
-  const removeDialogueRule = (idx: number) => {
-    setSettings((prev) => ({
-      ...prev,
-      dialogueRules: prev.dialogueRules.filter((_, i) => i !== idx)
-    }));
-  };
-
-  const cardStyle: Record<string, string> = {
-    background: '#0f172a',
-    border: '1px solid #334155',
-    borderRadius: '18px',
-    padding: '20px',
-    marginBottom: '18px'
-  };
-
-  const inputStyle: Record<string, string> = {
-    width: '100%',
-    padding: '9px 11px',
-    borderRadius: '10px',
-    border: '1px solid #475569',
-    background: '#020617',
-    color: '#f8fafc',
-    fontSize: '13.5px'
-  };
+  const NAV: [string, string][] = [
+    ['sec-chars', 'ตัวละคร'],
+    ['sec-economy', 'อัตราแต้ม'],
+    ['sec-hardware', 'อุปกรณ์'],
+    ['sec-sins', 'คำบาป'],
+    ['sec-keywords', 'คำพูดตามคีย์เวิร์ด'],
+    ['sec-events', 'คำพูดตามสถานการณ์']
+  ];
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '28px 20px 80px' }}>
-      {/* Sticky Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px',
-          background: 'linear-gradient(135deg, #c2410c, #ea580c, #f59e0b)',
-          padding: '18px 22px',
-          borderRadius: '20px',
-          marginBottom: '22px',
-          border: '2px solid #fde047'
-        }}
-      >
-        <div>
-          <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 900 }}>
-            ⚙️ ตั้งค่าระบบ ตู้เติมบุญ AI (TermBoon AI)
-          </h1>
-          <div style={{ fontSize: '13px', color: '#fef3c7', marginTop: '2px' }}>
-            ปรับสมดุลแต้มบุญ รายการคำบาป บทพูดเทพเจ้าตาม Keyword และอัปโหลดรูปพระบิดา Jensen
+    <div class="pg">
+      <header class="tb-casing pg-head pg-head--sticky">
+        <div class="tb-brand">
+          <span class="tb-brand-mark">
+            <Icon name="kiosk" size={17} />
+          </span>
+          <div>
+            <div>ตั้งค่าตู้เติมบุญ AI</div>
+            <div class="tb-brand-sub">แก้อัตราแต้ม คำบาป บทพูด และรูปตัวละคร</div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            style={{
-              padding: '10px 14px',
-              borderRadius: '12px',
-              border: '1px solid rgba(255,255,255,0.5)',
-              background: 'rgba(15, 23, 42, 0.5)',
-              color: '#fff',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            ♻️ คืนค่าตั้งต้น
+        <div class="pg-head-actions">
+          {dirty && <span class="tb-chip tb-chip--lcd">ยังไม่ได้บันทึก</span>}
+          <button type="button" class="tb-btn tb-btn--sm" onClick={resetDefaults}>
+            <Icon name="reset" size={15} /> คืนค่าตั้งต้น
           </button>
-          <button
-            type="button"
-            onClick={handleSaveAll}
-            style={{
-              padding: '10px 18px',
-              borderRadius: '12px',
-              border: '2px solid #fde047',
-              background: '#15803d',
-              color: '#fff',
-              fontWeight: 900,
-              fontSize: '14px',
-              cursor: 'pointer'
-            }}
-          >
-            💾 บันทึกการตั้งค่าทั้งหมด
+          <button type="button" class="tb-btn tb-btn--gold tb-btn--sm" onClick={saveAll}>
+            <Icon name="check" size={15} stroke={2.5} /> บันทึก
           </button>
         </div>
-      </div>
+      </header>
 
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '22px',
-            right: '22px',
-            background: '#15803d',
-            border: '2px solid #fde047',
-            color: '#fff',
-            padding: '12px 18px',
-            borderRadius: '14px',
-            fontWeight: 800,
-            zIndex: 999,
-            boxShadow: '0 10px 28px rgba(0,0,0,0.6)'
-          }}
-        >
-          {toast}
-        </div>
-      )}
+      <nav class="pg-nav">
+        {NAV.map(([id, label]) => (
+          <a key={id} href={`#${id}`}>
+            {label}
+          </a>
+        ))}
+      </nav>
 
-      {/* 1. อัปโหลดรูปภาพตัวละคร (Jensen Huang / หลวงพ่อ / คุณพ่อบาทหลวง) */}
-      <div style={cardStyle}>
-        <h2 style={{ marginTop: 0, color: '#fde047', fontSize: '18px' }}>
-          🖼️ รูปภาพตัวละคร (รองรับทั้งไฟล์ public/assets/jensen.png และอัปโหลดรูปทับเอง)
-        </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>
-          {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((sect) => {
-            const meta = SECT_META[sect];
-            return (
-              <div
-                key={sect}
-                style={{
-                  background: '#020617',
-                  border: `1.5px solid ${meta.accentColor}`,
-                  borderRadius: '14px',
-                  padding: '14px',
-                  textAlign: 'center'
-                }}
-              >
-                {sect === 'agi_cult' ? (
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', marginBottom: '8px' }}>
-                    {getCharacterImagePool('agi_cult', settings).map((url, i) => (
-                      <img
-                        key={i}
-                        src={url}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl('agi_cult');
-                        }}
-                        alt={`Jensen ${i + 1}`}
-                        style={{
-                          width: '64px',
-                          height: '64px',
-                          borderRadius: '10px',
-                          objectFit: 'cover',
-                          border: '1px solid #76b900'
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <img
-                    src={getCharacterPrimaryUrl(sect, settings)}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
-                    }}
-                    alt={meta.characterName}
-                    style={{ width: '92px', height: '92px', objectFit: 'contain', marginBottom: '8px' }}
-                  />
-                )}
-                <div style={{ fontWeight: 800, fontSize: '14px' }}>
-                  {meta.emoji} {meta.characterName}
-                </div>
-                <div style={{ fontSize: '11px', color: '#94a3b8', margin: '4px 0 10px' }}>
-                  {sect === 'agi_cult'
-                    ? 'สุ่มสลับทั้ง 3 ภาพ (jensen.png, jensen-2.png, jensen.jpg)'
-                    : `ค่าเริ่มต้น: ${meta.defaultAvatarAsset}`}
-                </div>
-                <label
-                  style={{
-                    display: 'inline-block',
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    background: '#1e293b',
-                    border: '1px solid #64748b',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  📁 เลือกรูปอัปโหลดทับ
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) =>
-                      handleUploadCustomAvatar(sect, (e.target as HTMLInputElement).files?.[0])
-                    }
-                  />
-                </label>
-                {settings.customImages[sect] && (
-                  <div style={{ marginTop: '6px' }}>
+      <main class="pg-main">
+        <section id="sec-chars" class="pg-sec tb-panel">
+          <h2>รูปตัวละคร</h2>
+          <p class="pg-small">อัปโหลดรูปทับได้ทุกสาย ระบบจะย่อรูปให้เองและเก็บไว้ในเครื่องนี้</p>
+          <div class="pg-grid3">
+            {SECTS.map((sect) => {
+              const meta = SECT_META[sect];
+              const pool = sect === 'agi_cult' ? getCharacterImagePool('agi_cult', settings) : null;
+              return (
+                <div key={sect} class={`pg-char tb-inset tb-sect-${sect}`}>
+                  {pool ? (
+                    <div class="pg-char-pool">
+                      {pool.map((url, i) => (
+                        <img
+                          key={i}
+                          src={url}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl('agi_cult');
+                          }}
+                          alt=""
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <img
+                      class="pg-char-img"
+                      src={getCharacterPrimaryUrl(sect, settings)}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
+                      }}
+                      alt=""
+                    />
+                  )}
+                  <b class="pg-char-name">
+                    <Icon name={SECT_ICON[sect]} size={15} /> {meta.characterName}
+                  </b>
+                  <small>{pool ? 'สุ่มสลับทุกรูปที่มี' : meta.name}</small>
+                  <label class="tb-btn tb-btn--sm">
+                    <Icon name="plus" size={14} /> อัปโหลดรูป
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => uploadAvatar(sect, (e.target as HTMLInputElement).files?.[0])}
+                    />
+                  </label>
+                  {settings.customImages[sect] && (
                     <button
                       type="button"
-                      onClick={() => handleClearCustomAvatar(sect)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#f87171',
-                        fontSize: '11.5px',
-                        cursor: 'pointer',
-                        textDecoration: 'underline'
-                      }}
+                      class="tb-btn tb-btn--ghost tb-btn--sm"
+                      onClick={() => clearAvatar(sect)}
                     >
                       ลบรูปที่อัปโหลด
                     </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
-      {/* 2. อัตราเศรษฐกิจแต้มบุญ */}
-      <div style={cardStyle}>
-        <h2 style={{ marginTop: 0, color: '#fde047', fontSize: '18px' }}>
-          💰 อัตราเศรษฐกิจแต้มบุญ & การหักแต้มขณะ AI พิมพ์
-        </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-          {(
-            [
-              ['drainPerSecond', 'หักบุญขณะ AI พิมพ์ (ต่อวินาที)'],
-              ['lowFaithThreshold', 'เกณฑ์บุญต่ำเริ่มป่วนจอ'],
-              ['knockReward', 'เคาะ Spacebar / คลิก (+ต่อครั้ง)'],
-              ['mantraTypingReward', 'พิมพ์บทสวดจบ (+ต่อบท)'],
-              ['cameraPrayPerSecond', 'พนมมือหน้ากล้อง (+ต่อวินาที)'],
-              ['micChantReward', 'สวดมนต์คาราโอเกะจบบท (+โบนัส)'],
-              ['redOfferingReward', 'ชูขวดน้ำแดงแฟนต้า (+โบนัส)'],
-              ['redOfferingCooldownSec', 'คูลดาวน์น้ำแดง (วินาที)'],
-              ['trialBonusReward', 'โบนัสผ่านด่านครั้งที่ 2'],
-              ['sinClickTargetCount', 'จำนวนคลิกไถ่บาปตอนเผลอด่า AI']
-            ] as [keyof EconomyConfig, string][]
-          ).map(([key, label]) => (
-            <div key={key}>
-              <label style={{ display: 'block', fontSize: '12px', color: '#cbd5e1', marginBottom: '4px' }}>
-                {label}
+        <section id="sec-economy" class="pg-sec tb-panel">
+          <h2>อัตราแต้มบุญ</h2>
+          <p class="pg-small">ใช้หน่วยเดียวกันทุกสาย (แต้มบุญ / Grace / พลัง Tensor)</p>
+          <div class="pg-grid-eco">
+            {ECONOMY_FIELDS.map(([key, label, unit]) => (
+              <label key={key} class="pg-num">
+                <span class="tb-label">{label}</span>
+                <span class="pg-num-box">
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    class="tb-field"
+                    value={settings.economy[key]}
+                    onInput={(e) => {
+                      const v = parseFloat((e.target as HTMLInputElement).value);
+                      edit((prev) => ({
+                        ...prev,
+                        economy: { ...prev.economy, [key]: Number.isFinite(v) ? v : 0 }
+                      }));
+                    }}
+                  />
+                  <small>{unit}</small>
+                </span>
               </label>
-              <input
-                type="number"
-                min={0}
-                step="1"
-                value={settings.economy[key]}
-                onInput={(e) =>
-                  updateEconomy(key, parseFloat((e.target as HTMLInputElement).value))
-                }
-                style={inputStyle}
-              />
+            ))}
+          </div>
+        </section>
+
+        <section id="sec-hardware" class="pg-sec tb-panel">
+          <h2>อุปกรณ์และเสียง</h2>
+          <div class="pg-rows">
+            {HARDWARE_FIELDS.map(([key, icon, label, desc]) => (
+              <div key={key} class="pg-row">
+                <Icon name={icon} size={19} />
+                <div class="pg-row-text">
+                  <b>{label}</b>
+                  <small>{desc}</small>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings.hardware[key])}
+                  aria-label={label}
+                  class="tb-toggle"
+                  onClick={() =>
+                    edit((prev) => ({
+                      ...prev,
+                      hardware: { ...prev.hardware, [key]: !prev.hardware[key] }
+                    }))
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          <a class="tb-btn tb-btn--sm pg-mt" href={chrome.runtime.getURL('src/setup/setup.html')}>
+            <Icon name="camera" size={15} /> ขออนุญาตกล้องและไมค์ใหม่
+          </a>
+        </section>
+
+        <section id="sec-sins" class="pg-sec tb-panel">
+          <h2>คำบาป</h2>
+          <p class="pg-small">
+            ถ้าข้อความมีคำเหล่านี้ ระบบจะไม่ให้ส่ง (ข้อความยังอยู่ในช่องพิมพ์) แล้วให้ไล่คลิกไถ่บาปก่อน คั่นแต่ละคำด้วยเครื่องหมายจุลภาค
+          </p>
+          <LinesField
+            value={settings.sinWords}
+            separator="comma"
+            rows={3}
+            onChange={(v) => edit((prev) => ({ ...prev, sinWords: v }))}
+          />
+        </section>
+
+        <section id="sec-keywords" class="pg-sec tb-panel">
+          <div class="pg-sec-head">
+            <h2>คำพูดตามคีย์เวิร์ด</h2>
+            <button type="button" class="tb-btn tb-btn--sm" onClick={addRule}>
+              <Icon name="plus" size={14} /> เพิ่มหมวด
+            </button>
+          </div>
+          <p class="pg-small">ถ้าข้อความที่ส่งมีคีย์เวิร์ดในหมวดไหน ตัวละครจะสุ่มพูดประโยคจากหมวดนั้น 1 บรรทัดคือ 1 ประโยค</p>
+          {settings.dialogueRules.map((rule, idx) => (
+            <div key={rule.id} class="pg-rule tb-inset">
+              <div class="pg-rule-head">
+                <input
+                  type="text"
+                  class="tb-field"
+                  value={rule.category}
+                  placeholder="ชื่อหมวด"
+                  onInput={(e) => updateRule(idx, { category: (e.target as HTMLInputElement).value })}
+                />
+                <LinesField
+                  value={rule.keywords}
+                  separator="comma"
+                  rows={1}
+                  placeholder="คีย์เวิร์ด คั่นด้วยจุลภาค เช่น bug, error, โค้ด"
+                  onChange={(v) => updateRule(idx, { keywords: v })}
+                />
+                <button
+                  type="button"
+                  class="tb-btn tb-btn--sm"
+                  onClick={() =>
+                    edit((prev) => ({
+                      ...prev,
+                      dialogueRules: prev.dialogueRules.filter((_, i) => i !== idx)
+                    }))
+                  }
+                >
+                  ลบ
+                </button>
+              </div>
+              <div class="pg-grid3">
+                {SECTS.map((sect) => (
+                  <label key={sect} class="pg-field">
+                    <span class="tb-label">
+                      <Icon name={SECT_ICON[sect]} size={13} /> {SECT_META[sect].characterName}
+                    </span>
+                    <LinesField
+                      value={rule.lines[sect] || []}
+                      onChange={(v) => updateRule(idx, { lines: { ...rule.lines, [sect]: v } })}
+                    />
+                  </label>
+                ))}
+              </div>
             </div>
           ))}
-        </div>
+        </section>
 
-        <div style={{ marginTop: '14px', display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
-          {(
-            [
-              ['soundEnabled', '🔊 เปิดเสียงเอฟเฟกต์สังเคราะห์ (บักฮื้อ / ระฆัง / ฟ้าผ่า)'],
-              ['enableCamera', '📷 เปิดใช้งานโหมดกล้องตรวจจับพนมมือ & น้ำแดง'],
-              ['enableMic', '🎙️ เปิดใช้งานโหมดไมค์สวดมนต์คาราโอเกะ'],
-              ['micReverbMonitor', '🏛️ ปล่อยเสียงเอคโค่ก้องวิหารออกลำโพงสดเวลาสวด'],
-              ['requireHandsWhileStreaming', '🙏 บังคับพนมมือค้างตลอดเวลาที่ AI พิมพ์ตอบ']
-            ] as [keyof SettingsConfig['hardware'], string][]
-          ).map(([hKey, label]) => (
-            <label key={hKey} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={Boolean(settings.hardware[hKey])}
-                onChange={(e) =>
-                  setSettings((prev) => ({
+        <section id="sec-events" class="pg-sec tb-panel">
+          <h2>คำพูดตามสถานการณ์ และบทสวด</h2>
+          <div class="pg-seg">
+            {SECTS.map((sect) => (
+              <button
+                key={sect}
+                type="button"
+                class={`pg-seg-btn tb-sect-${sect} ${dialogueSect === sect ? 'is-on' : ''}`}
+                onClick={() => setDialogueSect(sect)}
+              >
+                <Icon name={SECT_ICON[sect]} size={16} />
+                {SECT_META[sect].name}
+              </button>
+            ))}
+          </div>
+          <div class="pg-grid2">
+            {(Object.keys(EVENT_LABELS) as DialogueEventType[]).map((ev) => (
+              <label key={ev} class="pg-field">
+                <span class="tb-label">{EVENT_LABELS[ev]}</span>
+                <LinesField
+                  value={settings.eventDialogues[dialogueSect][ev] || []}
+                  onChange={(v) =>
+                    edit((prev) => ({
+                      ...prev,
+                      eventDialogues: {
+                        ...prev.eventDialogues,
+                        [dialogueSect]: { ...prev.eventDialogues[dialogueSect], [ev]: v }
+                      }
+                    }))
+                  }
+                />
+              </label>
+            ))}
+            <label class="pg-field">
+              <span class="tb-label">บทสวดสำหรับโหมดพิมพ์</span>
+              <LinesField
+                value={settings.mantras[dialogueSect] || []}
+                onChange={(v) =>
+                  edit((prev) => ({ ...prev, mantras: { ...prev.mantras, [dialogueSect]: v } }))
+                }
+              />
+            </label>
+            <label class="pg-field">
+              <span class="tb-label">บทสวดคาราโอเกะ (1 บรรทัด = 1 วรรค)</span>
+              <LinesField
+                value={settings.karaokeChants[dialogueSect] || []}
+                onChange={(v) =>
+                  edit((prev) => ({
                     ...prev,
-                    hardware: {
-                      ...prev.hardware,
-                      [hKey]: (e.target as HTMLInputElement).checked
-                    }
+                    karaokeChants: { ...prev.karaokeChants, [dialogueSect]: v }
                   }))
                 }
               />
-              <span>{label}</span>
             </label>
-          ))}
-        </div>
-      </div>
-
-      {/* 3. รายการคำบาป (Sin Words) */}
-      <div style={cardStyle}>
-        <h2 style={{ marginTop: 0, color: '#fde047', fontSize: '18px' }}>
-          ⚡ รายการคำบาป / คำบ่นด่า AI (คั่นด้วยลูกน้ำ ,)
-        </h2>
-        <p style={{ margin: '0 0 8px', fontSize: '12.5px', color: '#94a3b8' }}>
-          หากข้อความมีคำเหล่านี้อยู่ ระบบจะบล็อกการส่งโดยไม่ลบข้อความ สั่งฟ้าผ่า และเสกไอเทมเด้งหนีเมาส์ให้คลิกไถ่บาปก่อน
-        </p>
-        <textarea
-          rows={3}
-          value={sinWordsInput}
-          onInput={(e) => setSinWordsInput((e.target as HTMLTextAreaElement).value)}
-          style={{ ...inputStyle, resize: 'vertical' }}
-        />
-      </div>
-
-      {/* 4. คลังคำพูดตัวละครตาม Keyword */}
-      <div style={cardStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-          <h2 style={{ margin: 0, color: '#fde047', fontSize: '18px' }}>
-            💬 คลังคำพูดตัวละครตาม Keyword (ไม่เกิน 4 ประโยคต่อข้อความ)
-          </h2>
-          <button
-            type="button"
-            onClick={addDialogueRule}
-            style={{
-              padding: '7px 12px',
-              borderRadius: '10px',
-              border: '1px solid #fde047',
-              background: '#7c2d12',
-              color: '#fef08a',
-              fontWeight: 800,
-              fontSize: '12px',
-              cursor: 'pointer'
-            }}
-          >
-            + เพิ่มหมวด Keyword ใหม่
-          </button>
-        </div>
-
-        {settings.dialogueRules.map((rule, idx) => (
-          <div
-            key={rule.id}
-            style={{
-              background: '#020617',
-              border: '1px solid #334155',
-              borderRadius: '14px',
-              padding: '14px',
-              marginBottom: '12px'
-            }}
-          >
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr auto', gap: '10px', marginBottom: '10px' }}>
-              <input
-                type="text"
-                value={rule.category}
-                placeholder="ชื่อหมวด"
-                onInput={(e) => updateRule(idx, { category: (e.target as HTMLInputElement).value })}
-                style={inputStyle}
-              />
-              <input
-                type="text"
-                value={rule.keywords.join(', ')}
-                placeholder="คำค้นหา คั่นด้วยลูกน้ำ เช่น bug, error, โค้ด"
-                onInput={(e) =>
-                  updateRule(idx, {
-                    keywords: (e.target as HTMLInputElement).value
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-                  })
-                }
-                style={inputStyle}
-              />
-              <button
-                type="button"
-                onClick={() => removeDialogueRule(idx)}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid #ef4444',
-                  background: '#7f1d1d',
-                  color: '#fee2e2',
-                  cursor: 'pointer',
-                  fontSize: '12px'
-                }}
-              >
-                ลบหมวด
-              </button>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-              {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((sect) => (
-                <div key={sect}>
-                  <div style={{ fontSize: '11.5px', color: '#fde047', marginBottom: '4px', fontWeight: 700 }}>
-                    {SECT_META[sect].emoji} {SECT_META[sect].characterName} (1 บรรทัด = 1 รูปแบบสุ่ม)
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={(rule.lines[sect] || []).join('\n')}
-                    onInput={(e) => {
-                      const lines = (e.target as HTMLTextAreaElement).value
-                        .split('\n')
-                        .map((s) => s.trim())
-                        .filter(Boolean);
-                      updateRule(idx, {
-                        lines: { ...rule.lines, [sect]: lines }
-                      });
-                    }}
-                    style={{ ...inputStyle, fontSize: '12px' }}
-                  />
-                </div>
-              ))}
-            </div>
           </div>
-        ))}
-      </div>
+        </section>
+      </main>
 
-      {/* 5. คลังบทพูดตามสถานการณ์ (Fallback Event Dialogues) & บทสวด */}
-      <div style={cardStyle}>
-        <h2 style={{ marginTop: 0, color: '#fde047', fontSize: '18px' }}>
-          🎭 บทพูดตามสถานการณ์ & บทสวดประจำนิกาย
-        </h2>
-
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-          {(['buddhism', 'christianity', 'agi_cult'] as SectType[]).map((sect) => (
-            <button
-              key={sect}
-              type="button"
-              onClick={() => setActiveDialogueSect(sect)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '10px',
-                border:
-                  activeDialogueSect === sect
-                    ? `2px solid ${SECT_META[sect].accentColor}`
-                    : '1px solid #475569',
-                background: activeDialogueSect === sect ? '#1e293b' : '#020617',
-                color: '#fff',
-                fontWeight: 800,
-                cursor: 'pointer'
-              }}
-            >
-              {SECT_META[sect].emoji} {SECT_META[sect].name}
-            </button>
-          ))}
+      {toast && (
+        <div class="pg-toast" role="status">
+          <Icon name="check" size={16} stroke={2.5} /> {toast}
         </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-          {(Object.keys(EVENT_LABELS) as DialogueEventType[]).map((ev) => (
-            <div key={ev}>
-              <label style={{ display: 'block', fontSize: '12px', color: '#cbd5e1', marginBottom: '4px', fontWeight: 700 }}>
-                {EVENT_LABELS[ev]} (1 บรรทัด = 1 บทพูด)
-              </label>
-              <textarea
-                rows={3}
-                value={(settings.eventDialogues[activeDialogueSect][ev] || []).join('\n')}
-                onInput={(e) => {
-                  const lines = (e.target as HTMLTextAreaElement).value
-                    .split('\n')
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  setSettings((prev) => ({
-                    ...prev,
-                    eventDialogues: {
-                      ...prev.eventDialogues,
-                      [activeDialogueSect]: {
-                        ...prev.eventDialogues[activeDialogueSect],
-                        [ev]: lines
-                      }
-                    }
-                  }));
-                }}
-                style={{ ...inputStyle, fontSize: '12.5px' }}
-              />
-            </div>
-          ))}
-
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', color: '#fde047', marginBottom: '4px', fontWeight: 700 }}>
-              ⌨️ บทสวดสำหรับโหมดพิมพ์ (1 บรรทัด = 1 บทสวด)
-            </label>
-            <textarea
-              rows={3}
-              value={(settings.mantras[activeDialogueSect] || []).join('\n')}
-              onInput={(e) => {
-                const lines = (e.target as HTMLTextAreaElement).value
-                  .split('\n')
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-                setSettings((prev) => ({
-                  ...prev,
-                  mantras: {
-                    ...prev.mantras,
-                    [activeDialogueSect]: lines
-                  }
-                }));
-              }}
-              style={{ ...inputStyle, fontSize: '12.5px' }}
-            />
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
 
 const root = document.getElementById('app');
-if (root) {
-  render(<OptionsApp />, root);
-}
+if (root) render(<OptionsApp />, root);

@@ -1,14 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-  <defs>
-    <radialGradient id="wood" cx="40%" cy="35%" r="65%">
-      <stop offset="0%" stop-color="#fbbf24"/>
-      <stop offset="55%" stop-color="#d97706"/>
-      <stop offset="100%" stop-color="#78350f"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="60" cy="64" rx="48" ry="38" fill="url(#wood)" stroke="#451a03" stroke-width="4"/>
-  <path d="M20 68 Q56 58 96 68" stroke="#451a03" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="38" cy="52" r="6" fill="#451a03"/>
-  <circle cx="36" cy="50" r="2" fill="#fef3c7"/>
-  <circle cx="88" cy="68" r="8" fill="#451a03"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" stroke-linejoin="round" stroke-linecap="round">
+
+<ellipse cx="126" cy="132" rx="92" ry="72" fill="#1C1A17"/>
+<ellipse cx="120" cy="126" rx="92" ry="72" fill="#B8692A" stroke="#1C1A17" stroke-width="6"/>
+<path d="M44 132 C80 150 160 150 200 128" stroke="#1C1A17" stroke-width="6"/>
+<path d="M40 128 C70 136 120 140 196 122" stroke="#5A2E10" stroke-width="14"/>
+<path d="M58 92 q14 -14 28 0 M92 80 q14 -14 28 0 M126 80 q14 -14 28 0" stroke="#D9934F" stroke-width="5"/>
+<circle cx="74" cy="104" r="9" fill="#1C1A17"/>
+<circle cx="71" cy="101" r="3" fill="#FFFFFF"/>
+<path d="M190 96 c14 -10 26 -6 30 4" stroke="#1C1A17" stroke-width="5"/>
+<path d="M150 176 l44 40" stroke="#1C1A17" stroke-width="12"/>
+<path d="M150 176 l44 40" stroke="#E2B27A" stroke-width="6"/>
+<circle cx="200" cy="222" r="13" fill="#E2B27A" stroke="#1C1A17" stroke-width="5"/>
+
 </svg>

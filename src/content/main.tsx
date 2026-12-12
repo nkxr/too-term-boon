@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { resolveSiteAdapter } from '../adapters';
 import { OverlayApp } from './OverlayApp';
 import { OVERLAY_CSS } from './overlayStyles';
+import { loadBundledFonts } from '../shared/fontLoader';
 
 function mountTermBoonOverlay(): void {
   const adapter = resolveSiteAdapter();
@@ -10,6 +11,8 @@ function mountTermBoonOverlay(): void {
   if (document.getElementById('termboon-overlay-host')) {
     return;
   }
+
+  loadBundledFonts();
 
   const host = document.createElement('div');
   host.id = 'termboon-overlay-host';

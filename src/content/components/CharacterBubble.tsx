@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SECT_META } from '../../shared/defaults';
 import { getCharacterFallbackUrl, pickRandomCharacterUrl } from '../../shared/assetUrl';
+import { Icon } from '../../shared/icons';
 import { FaithState, SettingsConfig } from '../../shared/types';
 
 interface Props {
@@ -8,124 +9,134 @@ interface Props {
   settings: SettingsConfig;
 }
 
-export function CharacterBubble({ state, settings }: Props) {
-  const [visibleBannerId, setVisibleBannerId] = useState<number | null>(null);
-  const [bannerAvatarUrl, setBannerAvatarUrl] = useState<string>('');
-  const [streamingJensenUrl, setStreamingJensenUrl] = useState<string>('');
+const EVENT_TITLE: Record<string, string> = {
+  onSend: 'รับคำขอแล้ว',
+  onStreaming: 'กำลังประมวลผล',
+  onFinish: 'ทำรายการสำเร็จ',
+  onLowFaith: 'ยอดไม่พอ',
+  onSin: 'ตรวจพบวจีกรรม'
+};
 
-  // สุ่มสลับรูปใหม่ทุกครั้งที่มีบอลลูนคำพูดเด้งขึ้นมา
+function timeStamp(id: number): string {
+  const d = new Date(Math.floor(id));
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/** สลิปใบเสร็จคำพูดตัวละคร พิมพ์ออกมาจากตู้ (อยู่เหนือป้ายตู้บุญ) */
+export function ReceiptBubble({ state, settings }: Props) {
+  const [visibleBannerId, setVisibleBannerId] = useState<number | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string>('');
+
   useEffect(() => {
     if (!state.activeBanner) return;
+    // ไม่โชว์สลิปเก่าที่ค้างอยู่ตอนเพิ่งเปิดหน้าเว็บ
+    if (Date.now() - state.activeBanner.id > 9000) return;
     setVisibleBannerId(state.activeBanner.id);
-    setBannerAvatarUrl((prev) =>
-      pickRandomCharacterUrl(state.activeBanner!.sect, settings, prev)
-    );
+    setAvatarUrl((prev) => pickRandomCharacterUrl(state.activeBanner!.sect, settings, prev));
     const timer = window.setTimeout(() => {
       setVisibleBannerId((curr) => (curr === state.activeBanner?.id ? null : curr));
-    }, 6800);
+    }, 7500);
     return () => window.clearTimeout(timer);
   }, [state.activeBanner?.id]);
 
-  // สุ่มสลับรูปพระบิดา Jensen ทั้ง 3 ภาพตอนลอยขึ้นขณะ AI กำลังพิมพ์ (และสลับทุก 4 วินาทีถ้าร่ายยาว!)
-  useEffect(() => {
-    if (state.sect !== 'agi_cult') return;
-    if (!streamingJensenUrl) {
-      setStreamingJensenUrl(pickRandomCharacterUrl('agi_cult', settings));
-    }
-    if (!state.aiIsStreaming) return;
-
-    setStreamingJensenUrl((prev) => pickRandomCharacterUrl('agi_cult', settings, prev));
-    const rotateTimer = window.setInterval(() => {
-      setStreamingJensenUrl((prev) => pickRandomCharacterUrl('agi_cult', settings, prev));
-    }, 4000);
-
-    return () => window.clearInterval(rotateTimer);
-  }, [state.aiIsStreaming, state.sect]);
-
-  const sect = state.sect;
-  if (!sect) return null;
-
-  const meta = SECT_META[sect];
-  const showBanner = Boolean(state.activeBanner && visibleBannerId === state.activeBanner.id);
+  const banner = state.activeBanner;
+  if (!banner || visibleBannerId !== banner.id) return null;
+  const meta = SECT_META[banner.sect];
+  const balance = Math.max(0, Math.ceil(state.faith));
 
   return (
-    <>
-      {/* 1. ไฮไลต์พิเศษตอน AI กำลังพิมพ์: พระบิดา Jensen ลอยขึ้นจากขอบล่างพร้อมลำแสงสวรรค์ RTX! */}
-      {sect === 'agi_cult' && (
-        <div class={`tb-jensen-ascension ${state.aiIsStreaming ? 'rising' : ''}`}>
-          <div class="tb-jensen-heaven-beam" />
-          <div class="tb-jensen-ring tb-ring-outer" />
-          <div class="tb-jensen-ring tb-ring-inner" />
+    <div class={`tb-receipt tb-sect-${banner.sect} tb-receipt--${banner.eventType}`} key={banner.id}>
+      <div class="tb-receipt-paper">
+        <div class="tb-receipt-top">
+          <span>ตู้เติมบุญ AI</span>
+          <span>{timeStamp(banner.id)}</span>
+          <button type="button" class="tb-receipt-close" title="ปิด" onClick={() => setVisibleBannerId(null)}>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+        <div class="tb-receipt-who">
           <img
-            src={streamingJensenUrl || pickRandomCharacterUrl('agi_cult', settings)}
+            class="tb-receipt-avatar"
+            src={avatarUrl || pickRandomCharacterUrl(banner.sect, settings)}
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl('agi_cult');
+              (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(banner.sect);
             }}
-            alt="พระบิดา Jensen"
-            class="tb-jensen-hero-img"
+            alt=""
           />
-          <div class="tb-jensen-tag">⚡ RTX TENSOR STREAMING • ยิ่งซื้อยิ่งประหยัด ⚡</div>
+          <div>
+            <div class="tb-receipt-name">{meta.characterName}</div>
+            <div class="tb-receipt-kind">{EVENT_TITLE[banner.eventType] || ''}</div>
+          </div>
         </div>
-      )}
+        <p class="tb-receipt-text">{banner.text}</p>
+        <div class="tb-receipt-foot">
+          <span>คงเหลือ</span>
+          <span>
+            {balance} {meta.unit}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-      {/* หลวงพ่อนั่งสมาธิหมุนธรรมจักร / คุณพ่อถือเทียนพร้อมแสงวิหาร ตอน AI กำลังพิมพ์ */}
-      {sect !== 'agi_cult' && state.aiIsStreaming && (
-        <div class={`tb-streaming-guardian tb-guardian-${sect}`}>
-          {sect === 'buddhism' ? (
-            <div class="tb-dhamma-wheel" />
-          ) : (
-            <div class="tb-stained-glass-ray" />
-          )}
-          <img
-            src={pickRandomCharacterUrl(sect, settings)}
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
-            }}
-            alt={meta.characterName}
-            class="tb-guardian-img"
-          />
-          <div class="tb-guardian-caption">
-            {sect === 'buddhism' ? '🪷 หลวงพ่อกำลังบริกรรมคำตอบ...' : '🕯️ คุณพ่อกำลังสวดประทานคำตอบ...'}
-          </div>
-        </div>
-      )}
+/** ตัวละครนั่งประจำตู้ตอน AI กำลังตอบ (พุทธ / คริสต์) */
+export function StreamingGuardian({ state, settings }: Props) {
+  const sect = state.sect;
+  if (!sect || sect === 'agi_cult' || !state.aiIsStreaming) return null;
+  const meta = SECT_META[sect];
+  return (
+    <div class={`tb-guardian tb-sect-${sect}`}>
+      <div class={`tb-guardian-ring tb-guardian-ring--${sect}`} />
+      <img
+        class="tb-guardian-img"
+        src={pickRandomCharacterUrl(sect, settings)}
+        onError={(e) => {
+          (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(sect);
+        }}
+        alt={meta.characterName}
+      />
+      <span class="tb-guardian-cap">{sect === 'buddhism' ? 'หลวงพ่อกำลังบริกรรม' : 'คุณพ่อกำลังสวด'}</span>
+    </div>
+  );
+}
 
-      {/* 2. บอลลูนคำพูดตัวละคร (ไม่เกิน 4 ประโยค) */}
-      {showBanner && state.activeBanner && (
-        <div
-          class={`tb-char-bubble-wrap tb-event-${state.activeBanner.eventType}`}
-          style={{ '--sect-accent': meta.accentColor } as Record<string, string>}
-        >
-          <div class="tb-char-portrait-box">
-            <img
-              src={bannerAvatarUrl || pickRandomCharacterUrl(state.activeBanner.sect, settings)}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl(
-                  state.activeBanner!.sect
-                );
-              }}
-              alt={SECT_META[state.activeBanner.sect].characterName}
-              class="tb-char-portrait"
-            />
-          </div>
-          <div class="tb-speech-balloon">
-            <div class="tb-speech-header">
-              <span>
-                {SECT_META[state.activeBanner.sect].emoji}{' '}
-                {SECT_META[state.activeBanner.sect].characterName}
-              </span>
-              <button
-                type="button"
-                class="tb-speech-close"
-                onClick={() => setVisibleBannerId(null)}
-              >
-                ✕
-              </button>
-            </div>
-            <div class="tb-speech-text">{state.activeBanner.text}</div>
-          </div>
-        </div>
-      )}
-    </>
+/** ไฮไลต์สาย AGI: พระบิดาลอยขึ้นจากขอบล่างตลอดเวลาที่ AI กำลังพิมพ์ */
+export function JensenAscension({ state, settings }: Props) {
+  const [url, setUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (state.sect !== 'agi_cult') return;
+    if (!url) setUrl(pickRandomCharacterUrl('agi_cult', settings));
+    if (!state.aiIsStreaming) return;
+    setUrl((prev) => pickRandomCharacterUrl('agi_cult', settings, prev));
+    const t = window.setInterval(() => {
+      setUrl((prev) => pickRandomCharacterUrl('agi_cult', settings, prev));
+    }, 4000);
+    return () => window.clearInterval(t);
+  }, [state.aiIsStreaming, state.sect]);
+
+  if (state.sect !== 'agi_cult') return null;
+
+  return (
+    <div class={`tb-ascension ${state.aiIsStreaming ? 'is-rising' : ''}`} aria-hidden="true">
+      <div class="tb-ascension-beam" />
+      <div class="tb-ascension-ring tb-ascension-ring--outer" />
+      <div class="tb-ascension-ring tb-ascension-ring--inner" />
+      <img
+        class="tb-ascension-img"
+        src={url || pickRandomCharacterUrl('agi_cult', settings)}
+        onError={(e) => {
+          (e.currentTarget as HTMLImageElement).src = getCharacterFallbackUrl('agi_cult');
+        }}
+        alt=""
+      />
+      <div class="tb-ascension-tag">
+        <b>RTX ON</b>
+        <span>ยิ่งซื้อยิ่งประหยัด</span>
+      </div>
+    </div>
   );
 }
