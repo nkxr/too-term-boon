@@ -138,7 +138,7 @@ footer a{color:var(--gold-l)}
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
           ดาวน์โหลดตู้เติมบุญ
         </a>
-        <p class="meta">ฟรี <b>ไฟล์ประมาณ 10 MB</b> ใช้ได้กับ <b>Chrome</b> และ <b>Edge</b> บนคอมพิวเตอร์ (มือถือใช้ไม่ได้)</p>
+        <p class="meta"><b id="ver">เวอร์ชัน 0.2.2</b> · ฟรี <b>ไฟล์ประมาณ 10 MB</b> ใช้ได้กับ <b>Chrome</b> และ <b>Edge</b> บนคอมพิวเตอร์ (มือถือใช้ไม่ได้)</p>
         <div class="dlmsg" id="dlmsg">ไฟล์เวอร์ชันล่าสุดกำลังเตรียมอยู่ ลองใหม่อีกครั้งในไม่กี่นาที หรือขอไฟล์ <b>termboon-ai.zip</b> จากเจ้าของงานโดยตรงก็ได้ แล้วเริ่มตั้งแต่ขั้นที่ 2</div>
       </div>
       <div class="machine" aria-hidden="true">
@@ -335,6 +335,7 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
     .then(function (r) { return r.status === 404 ? null : r.ok ? r.json() : undefined; })
     .then(function (rel) {
       var a = rel && (rel.assets || []).find(function (x) { return x.name === 'termboon-ai.zip'; });
+      if (rel && rel.tag_name) document.getElementById('ver').textContent = 'เวอร์ชัน ' + rel.tag_name.replace(/^v/, '');
       if (a) { dl.href = a.browser_download_url; return; }
       if (rel === null) { dl.addEventListener('click', function (e) { e.preventDefault(); msg.classList.add('on'); }); }
     })

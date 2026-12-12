@@ -4,6 +4,8 @@
 
 # ตู้เติมบุญ AI
 
+[![เวอร์ชันล่าสุด](https://img.shields.io/github/v/release/nkxr/too-term-boon?label=%E0%B9%80%E0%B8%A7%E0%B8%AD%E0%B8%A3%E0%B9%8C%E0%B8%8A%E0%B8%B1%E0%B8%99&color=c8102e)](https://github.com/nkxr/too-term-boon/releases/latest)
+
 **อยากถาม AI ต้องเติมบุญก่อน**
 Chrome extension สายกวน ที่ตั้งตู้เติมบุญไว้บน ChatGPT, Gemini และ Claude
 
