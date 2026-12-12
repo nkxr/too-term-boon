@@ -1,3 +1,4 @@
+import { DEFAULT_SIN_WORDS, SIN_WORDS_VERSION } from './sinWords';
 import { DialogueEventType, DialogueRule, FaithState, SectMetadata, SectType, SettingsConfig } from './types';
 
 export const SECT_META: Record<SectType, SectMetadata> = {
@@ -42,24 +43,6 @@ export const SECT_META: Record<SectType, SectMetadata> = {
   }
 };
 
-export const DEFAULT_SIN_WORDS: string[] = [
-  'ผิด',
-  'มั่ว',
-  'กาก',
-  'โง่',
-  'แก้ใหม่',
-  'ไม่เวิร์ค',
-  'ห่วย',
-  'พัง',
-  'ควาย',
-  'หลอน',
-  'ไม่ได้เรื่อง',
-  'ซ้ำซาก',
-  'stupid',
-  'useless',
-  'trash',
-  'wtf'
-];
 
 export const DEFAULT_DIALOGUE_RULES: DialogueRule[] = [
   {
@@ -268,6 +251,7 @@ export const DEFAULT_SETTINGS: SettingsConfig = {
     micReverbMonitor: true
   },
   sinWords: DEFAULT_SIN_WORDS,
+  sinWordsVersion: SIN_WORDS_VERSION,
   dialogueRules: DEFAULT_DIALOGUE_RULES,
   eventDialogues: DEFAULT_EVENT_DIALOGUES,
   mantras: DEFAULT_MANTRAS,
@@ -294,3 +278,5 @@ export const DEFAULT_FAITH_STATE: FaithState = {
   lastRedOfferingAt: 0,
   activeBanner: null
 };
+
+export { DEFAULT_SIN_WORDS };

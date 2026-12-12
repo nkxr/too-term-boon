@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { installCaptureSendInterceptor } from '../adapters';
 import { GateDecision, SiteAdapter } from '../adapters/types';
 import { DEFAULT_FAITH_STATE, DEFAULT_SETTINGS } from '../shared/defaults';
@@ -18,6 +18,19 @@ import { SinBouncerLayer } from './components/SinBouncerLayer';
 
 interface Props {
   adapter: SiteAdapter;
+}
+
+type DockOffset = { right: number; bottom: number };
+const DEFAULT_DOCK_OFFSET: DockOffset = { right: 20, bottom: 104 };
+const DOCK_MARGIN = 8;
+
+// ให้กล่องอยู่ในจอทั้งกล่อง ถ้าจอเล็กกว่ากล่อง ให้ขอบบนกับขอบซ้ายยังเห็น เพราะหัวจับลากอยู่ตรงนั้น
+function clampDockOffset(o: DockOffset, boxW: number, boxH: number): DockOffset {
+  const fit = (v: number, max: number) => Math.round(max < DOCK_MARGIN ? max : Math.min(Math.max(DOCK_MARGIN, v), max));
+  return {
+    right: fit(o.right, window.innerWidth - boxW - DOCK_MARGIN),
+    bottom: fit(o.bottom, window.innerHeight - boxH - DOCK_MARGIN)
+  };
 }
 
 export function OverlayApp({ adapter }: Props) {
@@ -239,21 +252,47 @@ export function OverlayApp({ adapter }: Props) {
     return () => window.clearInterval(interval);
   }, [adapter]);
 
+  // กล่องป้ายยึดขอบล่าง พอมีสลิปหรือกล้องโผล่มา กล่องจะสูงขึ้นจนหัวจับลากหลุดขอบบน
+  // คอยวัดขนาดจริงแล้วดันกล่องกลับเข้ามาในจอทุกครั้งที่ขนาดกล่องหรือหน้าต่างเปลี่ยน
+  const [fitOffset, setFitOffset] = useState<DockOffset | null>(null);
+  const [, setLayoutTick] = useState(0);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el) return;
+    const bump = () => setLayoutTick((t) => t + 1);
+    const ro = new ResizeObserver(bump);
+    ro.observe(el);
+    window.addEventListener('resize', bump);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', bump);
+    };
+  }, [loaded, settings.emergencyBypass]);
+  useLayoutEffect(() => {
+    if (dragOffset) return;
+    const el = dockRef.current;
+    if (!el) return;
+    const base = settings.ui.widgetOffset || DEFAULT_DOCK_OFFSET;
+    const fitted = clampDockOffset(base, el.offsetWidth, el.offsetHeight);
+    const next = fitted.right === base.right && fitted.bottom === base.bottom ? null : fitted;
+    if (next?.right !== fitOffset?.right || next?.bottom !== fitOffset?.bottom) {
+      setFitOffset(next);
+    }
+  });
+
   if (!loaded || settings.emergencyBypass) {
     return null;
   }
 
   // ลากย้ายกลุ่มป้ายตู้บุญ (ป้าย + สลิป + กล้อง) แล้วจำตำแหน่งไว้
-  const offset = dragOffset || settings.ui.widgetOffset || { right: 20, bottom: 104 };
-  const clampOffset = (o: { right: number; bottom: number }) => ({
-    right: Math.round(Math.min(Math.max(8, o.right), window.innerWidth - 80)),
-    bottom: Math.round(Math.min(Math.max(8, o.bottom), window.innerHeight - 80))
-  });
+  const offset = dragOffset || fitOffset || settings.ui.widgetOffset || DEFAULT_DOCK_OFFSET;
   const startDrag = (e: PointerEvent) => {
     if (e.button !== 0) return;
     const startX = e.clientX;
     const startY = e.clientY;
     const base = { ...offset };
+    const boxW = dockRef.current?.offsetWidth || 260;
+    const boxH = dockRef.current?.offsetHeight || 200;
     let moved = false;
     let latest = base;
     const onMove = (ev: PointerEvent) => {
@@ -261,7 +300,7 @@ export function OverlayApp({ adapter }: Props) {
       const dy = ev.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 5) return;
       moved = true;
-      latest = clampOffset({ right: base.right - dx, bottom: base.bottom - dy });
+      latest = clampDockOffset({ right: base.right - dx, bottom: base.bottom - dy }, boxW, boxH);
       setDragOffset(latest);
     };
     const onUp = () => {

@@ -1,4 +1,5 @@
 import { DEFAULT_FAITH_STATE, DEFAULT_SETTINGS } from './defaults';
+import { DEFAULT_SIN_WORDS, SIN_WORDS_VERSION } from './sinWords';
 import { DialogueEventType, FaithState, SectType, SettingsConfig } from './types';
 
 export const STATE_KEY = 'termboon_faith_state_v1';
@@ -16,10 +17,23 @@ function mergeState(raw?: Partial<FaithState>): FaithState {
   };
 }
 
+// เครื่องที่เคยบันทึกรายการคำบาปไว้ ให้รวมคำตั้งต้นชุดใหม่เข้าไปด้วย โดยไม่ลบคำที่ผู้ใช้เพิ่มเอง
+function mergeSinWords(raw?: Partial<SettingsConfig>): Pick<SettingsConfig, 'sinWords' | 'sinWordsVersion'> {
+  const saved = raw?.sinWords;
+  if (!saved) return { sinWords: DEFAULT_SIN_WORDS, sinWordsVersion: SIN_WORDS_VERSION };
+  if ((raw?.sinWordsVersion || 0) >= SIN_WORDS_VERSION) {
+    return { sinWords: saved, sinWordsVersion: raw?.sinWordsVersion };
+  }
+  const seen = new Set(saved.map((w) => w.trim().toLowerCase()));
+  const added = DEFAULT_SIN_WORDS.filter((w) => !seen.has(w.trim().toLowerCase()));
+  return { sinWords: [...saved, ...added], sinWordsVersion: SIN_WORDS_VERSION };
+}
+
 function mergeSettings(raw?: Partial<SettingsConfig>): SettingsConfig {
   return {
     ...DEFAULT_SETTINGS,
     ...(raw || {}),
+    ...mergeSinWords(raw),
     economy: {
       ...DEFAULT_SETTINGS.economy,
       ...(raw?.economy || {})

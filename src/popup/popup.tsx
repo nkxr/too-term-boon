@@ -189,6 +189,8 @@ function PopupApp() {
             label="เปิดปิดระบบตู้บุญ"
             onChange={(v) => {
               patchSettings({ emergencyBypass: !v });
+              // เปิดระบบใหม่ ให้ป้ายกลับไปมุมขวาล่างเสมอ เผื่อเคยลากหลุดจอ
+              if (v) patchUi({ widgetOffset: null });
               flash(v ? 'เปิดระบบตู้บุญแล้ว' : 'พักระบบ เว็บ AI ใช้งานได้ปกติ');
             }}
           />
@@ -296,7 +298,7 @@ function PopupApp() {
               <Toggle
                 on={settings.ui.showWidget}
                 label="แสดงป้ายตู้บุญ"
-                onChange={(v) => patchUi({ showWidget: v })}
+                onChange={(v) => patchUi(v ? { showWidget: true, widgetOffset: null, widgetCollapsed: false } : { showWidget: false })}
               />
             </div>
             <div class={`pp-row ${camReady ? '' : 'is-disabled'}`}>

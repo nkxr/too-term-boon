@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { SIN_WORDS_VERSION } from '../shared/sinWords';
 import { useEffect, useState } from 'preact/hooks';
 import '../shared/fonts.css';
 import '../shared/theme.css';
@@ -149,6 +150,7 @@ function OptionsApp() {
       economy: settings.economy,
       hardware: settings.hardware,
       sinWords: settings.sinWords,
+      sinWordsVersion: SIN_WORDS_VERSION,
       dialogueRules: settings.dialogueRules,
       eventDialogues: settings.eventDialogues,
       mantras: settings.mantras,

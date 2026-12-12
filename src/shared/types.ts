@@ -50,6 +50,8 @@ export interface SettingsConfig {
   economy: EconomyConfig;
   hardware: HardwareConfig;
   sinWords: string[];
+  /** เวอร์ชันชุดคำบาปตั้งต้นที่รวมเข้าไปแล้ว */
+  sinWordsVersion?: number;
   dialogueRules: DialogueRule[];
   eventDialogues: Record<SectType, Record<DialogueEventType, string[]>>;
   mantras: Record<SectType, string[]>;
