@@ -29,7 +29,7 @@ export function KioskLockModal({ state, settings, isHardLocked, onClose }: Props
 
   const [tab, setTab] = useState<RitualTab>('knock');
   const [knockPopId, setKnockPopId] = useState(0);
-  const [mantraIndex, setMantraIndex] = useState(0);
+  const [mantraIndex, setMantraIndex] = useState(() => Math.floor(Math.random() * 1000));
   const [typedMantra, setTypedMantra] = useState('');
   const [toast, setToast] = useState('');
   const [holdingPray, setHoldingPray] = useState(false);

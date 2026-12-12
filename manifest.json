@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ตู้เติมบุญ AI",
   "short_name": "ตู้เติมบุญ",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "เปลี่ยนการคุยกับ ChatGPT, Gemini และ Claude ให้ต้องเติมบุญก่อนใช้ ตู้บุญ ตัวละคร และด่านป่วนจอแบบขำๆ",
   "icons": {
     "16": "assets/kiosk-icon-16.png",

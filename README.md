@@ -71,8 +71,8 @@ npm run zip       # รวม dist เป็น release/termboon-ai.zip
 แก้เลข `version` ใน `manifest.json` และ `package.json` ให้ตรงกัน แล้ว push tag
 
 ```bash
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 GitHub Actions จะ build และแนบ `termboon-ai.zip` ไว้ที่หน้า Releases ให้เอง ลิงก์ดาวน์โหลดในหน้าเว็บจะชี้ไปที่ไฟล์ล่าสุดเสมอ

@@ -1,6 +1,6 @@
 {
   "name": "termboon-ai-extension",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "ตู้เติมบุญ AI: Chrome extension ที่ต้องเติมบุญก่อนคุยกับ ChatGPT, Gemini และ Claude",
   "type": "module",

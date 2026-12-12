@@ -60,10 +60,11 @@ function mergeSettings(raw?: Partial<SettingsConfig>): SettingsConfig {
         ...(raw?.eventDialogues?.agi_cult || {})
       }
     },
-    mantras: {
-      ...DEFAULT_SETTINGS.mantras,
-      ...(raw?.mantras || {})
-    },
+    // ค่าที่บันทึกไว้ก่อนเวอร์ชัน 3 มีบทสวดแค่ 3 บท ให้ใช้ชุดใหม่แทน
+    mantras:
+      (raw?.sinWordsVersion || 0) < 3
+        ? DEFAULT_SETTINGS.mantras
+        : { ...DEFAULT_SETTINGS.mantras, ...(raw?.mantras || {}) },
     karaokeChants: {
       ...DEFAULT_SETTINGS.karaokeChants,
       ...(raw?.karaokeChants || {})
